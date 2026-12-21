@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application
+        android:name=".KnowleApplication"
         android:allowBackup="false"
         android:label="KNOWLE"
         android:supportsRtl="true"
