@@ -2,8 +2,8 @@
     <application
         android:name=".KnowleApplication"
         android:allowBackup="false"
-        android:icon="@drawable/knowle_launcher"
-        android:roundIcon="@drawable/knowle_launcher"
+        android:icon="@drawable/knowle_icon"
+        android:roundIcon="@drawable/knowle_icon"
         android:label="KNOWLE"
         android:supportsRtl="true"
         android:theme="@style/Theme.KNOWLE">
