@@ -28,6 +28,7 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:domain"))
     implementation(project(":core:ui"))
+    implementation(project(":core:database"))
     implementation(project(":feature:library"))
     implementation(project(":feature:review"))
     implementation(project(":feature:plan"))
