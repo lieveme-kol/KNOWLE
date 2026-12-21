@@ -1,20 +1,11 @@
 pluginManagement {
-    repositories {
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-    }
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
 }
-
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories {
-        google()
-        mavenCentral()
-    }
+    repositories { google(); mavenCentral() }
 }
-
 rootProject.name = "KNOWLE"
 include(":app")
-include(":core:common", ":core:domain", ":core:ui")
+include(":core:common", ":core:domain", ":core:ui", ":core:database")
 include(":feature:library", ":feature:review", ":feature:plan", ":feature:progress")
