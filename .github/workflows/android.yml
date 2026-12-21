@@ -80,6 +80,25 @@ jobs:
       - name: Run database unit tests
         run: gradle --no-daemon :core:database:testDebugUnitTest
 
+      - name: Verify Room schema export
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! find core/database/schemas -type f -name '*.json' -print -quit | grep -q .; then
+            echo "Room schema export is missing. Check the KSP room.schemaLocation configuration."
+            exit 1
+          fi
+          find core/database/schemas -type f -name '*.json' -print
+
+      - name: Upload Room schemas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: KNOWLE-room-schemas
+          path: core/database/schemas
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Upload test reports
         if: always()
         uses: actions/upload-artifact@v4
