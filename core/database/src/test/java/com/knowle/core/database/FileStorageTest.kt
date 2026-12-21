@@ -38,4 +38,38 @@ class FileStorageTest {
         assertEquals(second.size.toLong(), replaced.size)
         assertEquals(second.toList(), File(replaced.path).readBytes().toList())
     }
+
+    @Test
+    fun failedReplacementPreservesOriginalAndCleansStagingFile() {
+        val storage = FileStorage(ApplicationProvider.getApplicationContext<Context>())
+        val originalBytes = "known good content".toByteArray()
+        val original = storage.saveBook(
+            "failed-replacement",
+            "book.fb2",
+            ByteArrayInputStream(originalBytes)
+        )
+        val failingInput = object : java.io.InputStream() {
+            private var delivered = false
+            override fun read(): Int {
+                if (!delivered) {
+                    delivered = true
+                    return 'x'.code
+                }
+                throw java.io.IOException("simulated interrupted stream")
+            }
+        }
+
+        val error = runCatching {
+            storage.saveBook("failed-replacement", "book.fb2", failingInput)
+        }.exceptionOrNull()
+
+        assertTrue("The simulated stream failure must be propagated", error is java.io.IOException)
+        assertEquals(originalBytes.toList(), File(original.path).readBytes().toList())
+        val directory = File(original.path).parentFile!!
+        assertTrue(
+            "Temporary .part files must be removed after a failed write",
+            directory.listFiles().orEmpty().none { it.name.endsWith(".part") }
+        )
+    }
+
 }
