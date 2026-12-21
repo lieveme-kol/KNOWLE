@@ -14,8 +14,6 @@ class KnowlePreferencesTest {
     @Test
     fun themeAndLanguageSurviveRepositoryRecreation() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        context.getSharedPreferences("knowle_settings", Context.MODE_PRIVATE).edit().clear().commit()
-
         val firstInstance = KnowlePreferences(context)
         firstInstance.setThemePalette(2)
         firstInstance.setInterfaceLanguage("en")
