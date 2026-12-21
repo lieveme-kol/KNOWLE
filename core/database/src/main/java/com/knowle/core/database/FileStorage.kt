@@ -2,8 +2,10 @@ package com.knowle.core.database
 
 import android.content.Context
 import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
+import java.util.UUID
 
 class FileStorage(context: Context) {
     private val root = File(context.filesDir, "knowle").apply { mkdirs() }
@@ -20,23 +22,36 @@ class FileStorage(context: Context) {
     fun temporaryDirectory(): File = temporary
 
     fun saveBook(bookId: String, displayName: String, input: InputStream): StoredFile {
-        val destination = File(bookDirectory(bookId), safeSegment(displayName))
+        val directory = bookDirectory(bookId)
+        val destination = File(directory, safeSegment(displayName))
+        val staging = File(directory, ".${UUID.randomUUID()}.part")
         val digest = MessageDigest.getInstance("SHA-256")
         var size = 0L
-        destination.outputStream().buffered().use { output ->
-            input.buffered().use { source ->
-                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                while (true) {
-                    val count = source.read(buffer)
-                    if (count < 0) break
-                    digest.update(buffer, 0, count)
-                    output.write(buffer, 0, count)
-                    size += count
+
+        try {
+            FileOutputStream(staging).use { output ->
+                input.buffered().use { source ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+                        size += count
+                    }
                 }
+                output.fd.sync()
             }
+            if (destination.exists() && !destination.delete()) {
+                error("Unable to replace existing book file")
+            }
+            check(staging.renameTo(destination)) { "Unable to finalize stored book file" }
+            val checksum = digest.digest().joinToString("") { "%02x".format(it) }
+            return StoredFile(destination.absolutePath, size, checksum)
+        } catch (error: Throwable) {
+            staging.delete()
+            throw error
         }
-        val checksum = digest.digest().joinToString("") { "%02x".format(it) }
-        return StoredFile(destination.absolutePath, size, checksum)
     }
 
     private fun safeSegment(value: String): String =
