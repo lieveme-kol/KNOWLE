@@ -7,13 +7,14 @@ import com.knowle.core.database.entity.BookEntity
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
+import kotlinx.coroutines.runBlocking
 import org.robolectric.RobolectricTestRunner
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class KnowleDatabasePersistenceTest {
     @Test
-    fun dataSurvivesClosingAndReopeningDatabase() {
+    fun dataSurvivesClosingAndReopeningDatabase() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val databaseName = "knowle-persistence-${UUID.randomUUID()}.db"
         val book = BookEntity(
