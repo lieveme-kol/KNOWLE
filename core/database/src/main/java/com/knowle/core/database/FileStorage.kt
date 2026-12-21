@@ -4,20 +4,22 @@ import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
 
 class FileStorage(context: Context) {
-    private val root = File(context.filesDir, "knowle").apply { mkdirs() }
-    private val books = File(root, "books").apply { mkdirs() }
-    private val images = File(root, "images").apply { mkdirs() }
-    private val temporary = File(root, "temp").apply { mkdirs() }
+    private val root = File(context.filesDir, "knowle").apply { check(mkdirs() || isDirectory) }
+    private val books = File(root, "books").apply { check(mkdirs() || isDirectory) }
+    private val images = File(root, "images").apply { check(mkdirs() || isDirectory) }
+    private val temporary = File(root, "temp").apply { check(mkdirs() || isDirectory) }
 
     fun bookDirectory(bookId: String): File =
-        File(books, safeSegment(bookId)).apply { mkdirs() }
+        File(books, safeSegment(bookId)).apply { check(mkdirs() || isDirectory) }
 
     fun imageDirectory(ownerId: String): File =
-        File(images, safeSegment(ownerId)).apply { mkdirs() }
+        File(images, safeSegment(ownerId)).apply { check(mkdirs() || isDirectory) }
 
     fun temporaryDirectory(): File = temporary
 
@@ -42,10 +44,20 @@ class FileStorage(context: Context) {
                 }
                 output.fd.sync()
             }
-            if (destination.exists() && !destination.delete()) {
-                error("Unable to replace existing book file")
+            try {
+                Files.move(
+                    staging.toPath(),
+                    destination.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(
+                    staging.toPath(),
+                    destination.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING
+                )
             }
-            check(staging.renameTo(destination)) { "Unable to finalize stored book file" }
             val checksum = digest.digest().joinToString("") { "%02x".format(it) }
             return StoredFile(destination.absolutePath, size, checksum)
         } catch (error: Throwable) {
