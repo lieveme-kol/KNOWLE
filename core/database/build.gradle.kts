@@ -13,9 +13,14 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+
 dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     implementation(libs.androidx.datastore.preferences)
     ksp(libs.androidx.room.compiler)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("androidx.room:room-testing:2.7.1")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
 }
