@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.androidx.room)
 }
 android {
     namespace = "com.knowle.core.database"
@@ -17,7 +18,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
-ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+room { schemaDirectory("$projectDir/schemas") }
 
 dependencies {
     implementation(libs.androidx.room.runtime)
