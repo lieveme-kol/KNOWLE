@@ -1,9 +1,11 @@
 package com.knowle.core.database.entity
 
 import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
-@Entity(tableName = "books")
+@Entity(tableName = "books", indices = [Index("title"), Index("author"), Index("importedAt")])
 data class BookEntity(
     @PrimaryKey val id: String,
     val title: String,
@@ -16,7 +18,16 @@ data class BookEntity(
     val originalFileId: String?
 )
 
-@Entity(tableName = "book_files")
+@Entity(
+    tableName = "book_files",
+    foreignKeys = [ForeignKey(
+        entity = BookEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["bookId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
+    indices = [Index("bookId"), Index(value = ["checksum"])]
+)
 data class BookFileEntity(
     @PrimaryKey val id: String,
     val bookId: String,
@@ -27,7 +38,16 @@ data class BookFileEntity(
     val createdAt: Long
 )
 
-@Entity(tableName = "book_chapters")
+@Entity(
+    tableName = "book_chapters",
+    foreignKeys = [ForeignKey(
+        entity = BookEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["bookId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
+    indices = [Index("bookId"), Index(value = ["bookId", "position"], unique = true)]
+)
 data class BookChapterEntity(
     @PrimaryKey val id: String,
     val bookId: String,
@@ -39,7 +59,16 @@ data class BookChapterEntity(
     val processingStatus: String
 )
 
-@Entity(tableName = "import_jobs")
+@Entity(
+    tableName = "import_jobs",
+    foreignKeys = [ForeignKey(
+        entity = BookEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["bookId"],
+        onDelete = ForeignKey.RESTRICT
+    )],
+    indices = [Index("bookId"), Index("updatedAt")]
+)
 data class ImportJobEntity(
     @PrimaryKey val id: String,
     val bookId: String,
