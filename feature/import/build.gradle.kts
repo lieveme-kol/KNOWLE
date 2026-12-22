@@ -17,6 +17,7 @@ android {
 
 dependencies {
     implementation(project(":core:database"))
+    implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.core.ktx)
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
