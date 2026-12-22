@@ -23,6 +23,7 @@ import com.knowle.app.KnowleApplication
 import com.knowle.core.database.entity.BookEntity
 import com.knowle.feature.importing.Fb2ImportService
 import com.knowle.feature.importing.ImportResult
+import com.knowle.feature.importing.PdfImportService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -146,14 +147,20 @@ private fun LibraryRoute() {
     val app = context.applicationContext as KnowleApplication
     val scope = rememberCoroutineScope()
     val books by app.database.libraryDao().observeBooks().collectAsState(initial = emptyList())
-    var status by rememberSaveable { mutableStateOf("Поддерживаются FB2 и FB2.ZIP. Книги хранятся на устройстве.") }
+    var status by rememberSaveable { mutableStateOf("Поддерживаются PDF, FB2 и FB2.ZIP. Книги хранятся на устройстве.") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
                 status = "Импортируем книгу…"
                 try {
+                    val mimeType = context.contentResolver.getType(uri).orEmpty()
+                    val displayName = context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0).orEmpty() else ""
+                    }.orEmpty()
+                    val isPdf = mimeType.equals("application/pdf", ignoreCase = true) || displayName.endsWith(".pdf", ignoreCase = true)
                     val result = withContext(Dispatchers.IO) {
-                        Fb2ImportService(context.contentResolver, app.database, app.fileStorage).import(uri)
+                        if (isPdf) PdfImportService(context, context.contentResolver, app.database, app.fileStorage).import(uri)
+                        else Fb2ImportService(context.contentResolver, app.database, app.fileStorage).import(uri)
                     }
                     status = when (result) {
                         is ImportResult.Imported -> "Импортировано: «${result.title}». Разделов: ${result.chapterCount}."
@@ -179,7 +186,7 @@ private fun LibraryRoute() {
         }
         item {
             Button(
-                onClick = { picker.launch(arrayOf("*/*")) },
+                onClick = { picker.launch(arrayOf("application/pdf", "application/x-fictionbook+xml", "application/zip", "*/*")) },
                 modifier = Modifier.fillMaxWidth(),
                 contentPadding = PaddingValues(vertical = 16.dp)
             ) {
@@ -199,7 +206,7 @@ private fun LibraryRoute() {
                     Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Outlined.MenuBook, contentDescription = null, modifier = Modifier.size(42.dp), tint = MaterialTheme.colorScheme.primary)
                         Text("Пока здесь пусто", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text("Выбери FB2 или FB2.ZIP, чтобы добавить первую книгу.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Выбери PDF, FB2 или FB2.ZIP, чтобы добавить первую книгу.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
