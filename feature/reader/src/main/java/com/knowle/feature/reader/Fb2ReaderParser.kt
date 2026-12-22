@@ -4,68 +4,88 @@ import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.util.ArrayDeque
 import java.util.zip.ZipInputStream
 
-data class ReaderSection(val title: String, val text: String)
+data class ReaderSection(val title: String, val text: String, val depth: Int = 0)
 
 object Fb2ReaderParser {
     private const val MAX_BYTES = 80 * 1024 * 1024
+
+    private data class SectionBuilder(
+        var title: String = "",
+        val text: StringBuilder = StringBuilder(),
+        val depth: Int
+    )
 
     fun parse(source: InputStream, zipped: Boolean): List<ReaderSection> {
         val bytes = source.use { readBounded(it) }
         val fb2 = if (zipped) extract(bytes) else bytes
         val parser = Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         parser.setInput(ByteArrayInputStream(fb2), null)
+
         val sections = mutableListOf<ReaderSection>()
-        var currentTitle = ""
-        var currentText = StringBuilder()
+        val stack = ArrayDeque<SectionBuilder>()
         var inBody = false
-        var inSection = false
-        var captureTitle = false
-        var captureText = false
-        var depth = 0
-        var sectionDepth = -1
+        var titleDepth = -1
+        var paragraphDepth = -1
+        var paragraphTag = ""
+        var documentDepth = 0
+
         while (parser.eventType != XmlPullParser.END_DOCUMENT) {
             when (parser.eventType) {
                 XmlPullParser.START_TAG -> {
-                    depth++
+                    documentDepth++
                     when (parser.name.lowercase()) {
                         "body" -> inBody = true
-                        "section" -> if (inBody && !inSection) {
-                            inSection = true
-                            sectionDepth = depth
-                            currentTitle = ""
-                            currentText = StringBuilder()
+                        "section" -> if (inBody) {
+                            stack.addLast(SectionBuilder(depth = (stack.size).coerceAtMost(12)))
                         }
-                        "title" -> if (inSection) captureTitle = true
-                        "p", "subtitle", "text-author", "date", "v" -> if (inSection) captureText = true
+                        "title" -> if (stack.isNotEmpty()) titleDepth = documentDepth
+                        "p", "subtitle", "text-author", "date", "v" -> {
+                            if (stack.isNotEmpty() && paragraphDepth == -1) {
+                                paragraphDepth = documentDepth
+                                paragraphTag = parser.name.lowercase()
+                            }
+                        }
                     }
                 }
-                XmlPullParser.TEXT, XmlPullParser.CDSECT -> if (inSection) {
+                XmlPullParser.TEXT, XmlPullParser.CDSECT -> if (stack.isNotEmpty()) {
                     val value = parser.text.orEmpty()
-                    if (captureTitle) currentTitle += value
-                    else if (captureText) currentText.append(value)
+                    if (titleDepth >= 0) {
+                        stack.last().title += value
+                    } else if (paragraphDepth >= 0) {
+                        stack.last().text.append(value)
+                    }
                 }
                 XmlPullParser.END_TAG -> {
-                    when (parser.name.lowercase()) {
-                        "title" -> captureTitle = false
-                        "p", "subtitle", "text-author", "date", "v" -> {
-                            if (captureText) currentText.append("\n\n")
-                            captureText = false
-                        }
-                        "section" -> if (inSection && depth == sectionDepth) {
-                            val text = currentText.toString().trim()
-                            if (text.isNotBlank()) sections += ReaderSection(currentTitle.trim().ifBlank { "Раздел ${sections.size + 1}" }, text)
-                            inSection = false
-                        }
-                        "body" -> inBody = false
+                    val tag = parser.name.lowercase()
+                    if (tag == "title" && titleDepth == documentDepth) titleDepth = -1
+                    if (tag == paragraphTag && paragraphDepth == documentDepth) {
+                        if (stack.isNotEmpty()) stack.last().text.append("\\n\\n")
+                        paragraphDepth = -1
+                        paragraphTag = ""
                     }
-                    depth--
+                    if (tag == "section" && stack.isNotEmpty()) {
+                        val completed = stack.removeLast()
+                        val bodyText = completed.text.toString().trim()
+                        if (completed.title.isNotBlank() || bodyText.isNotBlank()) {
+                            sections += ReaderSection(
+                                title = completed.title.trim().ifBlank { "Раздел ${sections.size + 1}" },
+                                text = bodyText,
+                                depth = completed.depth
+                            )
+                        }
+                    }
+                    if (tag == "body") inBody = false
+                    documentDepth--
                 }
             }
             parser.next()
         }
-        if (sections.isEmpty()) throw IllegalArgumentException("В FB2 не удалось найти текст для чтения")
+
+        if (sections.isEmpty()) throw IllegalArgumentException("В FB2 не удалось найти разделы для чтения")
         return sections
     }
 
