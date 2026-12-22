@@ -1,11 +1,15 @@
 package com.knowle.app.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -13,6 +17,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.unit.sp
+import com.knowle.app.KnowleApplication
+import com.knowle.core.database.entity.BookEntity
+import com.knowle.feature.importing.Fb2ImportService
+import com.knowle.feature.importing.ImportResult
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private data class Destination(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 private val destinations = listOf(
@@ -56,7 +70,7 @@ fun KnowleApp(onPaletteChange: () -> Unit) {
     ) { padding ->
         NavHost(navController=nav, startDestination="home", modifier=Modifier.padding(padding)) {
             composable("home") { HomeScreen { nav.navigate("library") } }
-            composable("library") { InfoScreen("Библиотека","Здесь будут храниться импортированные книги и созданные курсы.","Импорт FB2 появится в следующем спринте.") }
+            composable("library") { LibraryRoute() }
             composable("review") { InfoScreen("Повторение","Lee будет подбирать задания по темам, которые пора повторить.","Интервальное повторение подключим после учебного движка.") }
             composable("plan") { InfoScreen("План обучения","Персональное расписание занятий, повторений и экзаменов.","Планировщик появится в следующих спринтах.") }
             composable("progress") { InfoScreen("Твой прогресс","Прохождение, усвоение и актуальность знаний.","Статистика появится вместе с системой оценки.") }
@@ -122,6 +136,104 @@ private fun InfoScreen(title:String,description:String,status:String) {
         Spacer(Modifier.height(22.dp))
         Surface(shape=RoundedCornerShape(18.dp), color=MaterialTheme.colorScheme.surfaceVariant) {
             Text(status, Modifier.padding(18.dp), color=MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+
+@Composable
+private fun LibraryRoute() {
+    val context = LocalContext.current
+    val app = context.applicationContext as KnowleApplication
+    val scope = rememberCoroutineScope()
+    val books by app.database.libraryDao().observeBooks().collectAsStateWithLifecycle(initialValue = emptyList())
+    var status by rememberSaveable { mutableStateOf("Поддерживаются FB2 и FB2.ZIP. Книги хранятся на устройстве.") }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                status = "Импортируем книгу…"
+                try {
+                    val result = withContext(Dispatchers.IO) {
+                        Fb2ImportService(context.contentResolver, app.database, app.fileStorage).import(uri)
+                    }
+                    status = when (result) {
+                        is ImportResult.Imported -> "Импортировано: «${result.title}». Разделов: ${result.chapterCount}."
+                        is ImportResult.Duplicate -> "Эта книга уже есть в библиотеке: «${result.title}»."
+                    }
+                } catch (error: Exception) {
+                    status = error.message?.take(180) ?: "Не удалось импортировать файл."
+                }
+            }
+        }
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Твоя библиотека", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Добавляй учебники. KNOWLE сохранит оригинал и подготовит структуру книги.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        item {
+            Button(
+                onClick = { picker.launch(arrayOf("*/*")) },
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(vertical = 16.dp)
+            ) {
+                Icon(Icons.Outlined.Add, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Импортировать книгу")
+            }
+        }
+        item {
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(16.dp)) {
+                Text(status, Modifier.fillMaxWidth().padding(14.dp), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        if (books.isEmpty()) {
+            item {
+                Card(shape = RoundedCornerShape(20.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Outlined.MenuBook, contentDescription = null, modifier = Modifier.size(42.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text("Пока здесь пусто", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                        Text("Выбери FB2 или FB2.ZIP, чтобы добавить первую книгу.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        } else {
+            item {
+                Text("Импортированные книги · ${books.size}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            }
+            items(books.size) { index ->
+                BookListItem(books[index])
+            }
+        }
+    }
+}
+
+@Composable
+private fun BookListItem(book: BookEntity) {
+    Card(shape = RoundedCornerShape(18.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Outlined.MenuBook, contentDescription = null, modifier = Modifier.padding(12.dp).size(26.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(book.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(book.author ?: "Автор не указан", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(book.format + if (book.language != null) " · ${book.language}" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
