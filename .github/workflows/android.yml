@@ -59,14 +59,22 @@ jobs:
             exit 0
           fi
           set -euo pipefail
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/knowle-release.jks"
-          echo "Decoded keystore size: $(wc -c < "$RUNNER_TEMP/knowle-release.jks") bytes"
-          echo "Checking PKCS12 keystore and listing available aliases:"
-          if ! keytool -list -keystore "$RUNNER_TEMP/knowle-release.jks" -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD"; then
-            echo "::error::The keystore cannot be opened. Check KNOWLE_KEYSTORE_BASE64 and KNOWLE_KEYSTORE_PASSWORD."
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/knowle-release.p12"
+          echo "Decoded keystore size: $(wc -c < "$RUNNER_TEMP/knowle-release.p12") bytes"
+          echo "Checking PKCS12 with OpenSSL before Java keytool:"
+          if ! openssl pkcs12 -in "$RUNNER_TEMP/knowle-release.p12" -info -noout -passin env:KEYSTORE_PASSWORD 2>"$RUNNER_TEMP/openssl-p12-check.log"; then
+            cat "$RUNNER_TEMP/openssl-p12-check.log"
+            echo "::error::OpenSSL cannot open the decoded keystore. The GitHub secret may be incomplete or the password may differ."
             exit 1
           fi
-          if ! keytool -list -keystore "$RUNNER_TEMP/knowle-release.jks" -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null; then
+          cat "$RUNNER_TEMP/openssl-p12-check.log"
+          echo "OpenSSL successfully opened the decoded PKCS12."
+          echo "Checking PKCS12 with Java keytool and listing available aliases:"
+          if ! keytool -list -keystore "$RUNNER_TEMP/knowle-release.p12" -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD"; then
+            echo "::error::OpenSSL can read the decoded keystore, but Java keytool cannot. This indicates a Java/PKCS12 compatibility issue."
+            exit 1
+          fi
+          if ! keytool -list -keystore "$RUNNER_TEMP/knowle-release.p12" -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null; then
             echo "::error::The configured key alias does not exist in this keystore. Compare KNOWLE_KEY_ALIAS with the alias listed above."
             exit 1
           fi
