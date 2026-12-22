@@ -29,6 +29,7 @@ dependencies {
     implementation(project(":core:domain"))
     implementation(project(":core:ui"))
     implementation(project(":core:database"))
+    implementation(libs.androidx.room.runtime)
     implementation(project(":feature:library"))
     implementation(project(":feature:import"))
     implementation(project(":feature:review"))
