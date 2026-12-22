@@ -78,7 +78,7 @@ jobs:
           gradle-version: "8.11.1"
 
       - name: Run database unit tests
-        run: gradle --no-daemon :core:database:testDebugUnitTest
+        run: gradle --no-daemon :core:database:testDebugUnitTest :feature:import:testDebugUnitTest
 
       - name: Verify Room schema export
         shell: bash
