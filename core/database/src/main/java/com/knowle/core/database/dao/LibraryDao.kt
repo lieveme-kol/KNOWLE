@@ -29,6 +29,9 @@ interface LibraryDao {
     @Query("SELECT * FROM books ORDER BY importedAt DESC")
     fun observeBooks(): Flow<List<BookEntity>>
 
+    @Query("SELECT books.* FROM books INNER JOIN book_files ON books.id = book_files.bookId WHERE book_files.checksum = :checksum LIMIT 1")
+    suspend fun findBookByChecksum(checksum: String): BookEntity?
+
     @Query("SELECT * FROM books WHERE id = :id LIMIT 1")
     suspend fun getBook(id: String): BookEntity?
 
