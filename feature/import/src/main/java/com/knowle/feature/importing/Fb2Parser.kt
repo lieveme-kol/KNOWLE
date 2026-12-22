@@ -23,8 +23,12 @@ data class ParsedFb2(
 
 class Fb2Parser {
     fun parse(input: InputStream, zipped: Boolean = false): ParsedFb2 {
-        val source = if (zipped) extractFb2(input) else input
-        source.use { stream ->
+        val sourceBytes = readBounded(input, MAX_ARCHIVE_BYTES)
+        val source = if (zipped) extractFb2(sourceBytes) else {
+            require(sourceBytes.size <= MAX_FB2_BYTES) { "FB2 превышает допустимый размер 80 МБ" }
+            sourceBytes
+        }
+        source.inputStream().use { stream ->
             val parser = Xml.newPullParser().apply {
                 setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
                 setInput(stream, null)
@@ -119,18 +123,37 @@ class Fb2Parser {
         }
     }
 
-    private fun extractFb2(input: InputStream): InputStream {
-        val zip = ZipInputStream(input)
-        while (true) {
-            val entry = zip.nextEntry ?: break
-            if (!entry.isDirectory && entry.name.endsWith(".fb2", ignoreCase = true)) {
-                val bytes = zip.readBytes()
-                zip.close()
-                return bytes.inputStream()
+    private fun extractFb2(archiveBytes: ByteArray): ByteArray {
+        ZipInputStream(archiveBytes.inputStream()).use { zip ->
+            var found: ByteArray? = null
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (!entry.isDirectory && entry.name.endsWith(".fb2", ignoreCase = true)) {
+                    require(found == null) { "В ZIP-архиве найдено несколько FB2-файлов" }
+                    found = readBounded(zip, MAX_FB2_BYTES)
+                }
+                zip.closeEntry()
             }
+            return found ?: throw IllegalArgumentException("В ZIP-архиве не найден файл FB2")
         }
-        zip.close()
-        throw IllegalArgumentException("В ZIP-архиве не найден файл FB2")
     }
 
+    private fun readBounded(input: InputStream, maxBytes: Int): ByteArray {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            require(total <= maxBytes) { "Файл превышает допустимый размер ${maxBytes / (1024 * 1024)} МБ" }
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
+    }
+
+    private companion object {
+        const val MAX_ARCHIVE_BYTES = 80 * 1024 * 1024
+        const val MAX_FB2_BYTES = 80 * 1024 * 1024
+    }
 }
