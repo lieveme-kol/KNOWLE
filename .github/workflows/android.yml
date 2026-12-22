@@ -47,6 +47,24 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Configure stable APK signing
+        if: ${{ secrets.KNOWLE_KEYSTORE_BASE64 != '' }}
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KNOWLE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KNOWLE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KNOWLE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KNOWLE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/knowle-release.jks"
+          {
+            echo "KNOWLE_KEYSTORE_FILE=$RUNNER_TEMP/knowle-release.jks"
+            echo "KNOWLE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "KNOWLE_KEY_ALIAS=$KEY_ALIAS"
+            echo "KNOWLE_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
