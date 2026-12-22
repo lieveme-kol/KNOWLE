@@ -2,6 +2,7 @@ package com.knowle.feature.importing
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -51,4 +52,33 @@ class Fb2ParserTest {
         assertEquals("Тестовая книга", result.title)
         assertEquals(2, result.chapters.size)
     }
+    @Test
+    fun rejectsZipWithoutFb2Entry() {
+        val bytes = ByteArrayOutputStream().also { output ->
+            ZipOutputStream(output).use { zip ->
+                zip.putNextEntry(ZipEntry("readme.txt"))
+                zip.write("not a book".toByteArray())
+                zip.closeEntry()
+            }
+        }.toByteArray()
+
+        try {
+            Fb2Parser().parse(ByteArrayInputStream(bytes), zipped = true)
+            fail("Expected archive without FB2 to be rejected")
+        } catch (error: IllegalArgumentException) {
+            assertTrue(error.message.orEmpty().contains("не найден"))
+        }
+    }
+
+    @Test
+    fun rejectsMalformedXml() {
+        val malformed = "<FictionBook><body><section><p>unfinished".toByteArray()
+        try {
+            Fb2Parser().parse(ByteArrayInputStream(malformed))
+            fail("Expected malformed XML to be rejected")
+        } catch (_: Exception) {
+            // Invalid XML must never be accepted as a book.
+        }
+    }
+
 }
