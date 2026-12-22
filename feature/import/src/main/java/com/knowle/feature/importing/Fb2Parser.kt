@@ -44,6 +44,7 @@ class Fb2Parser {
             var captureBookTitle = false
             var captureAuthor = false
             var captureAnnotation = false
+            var captureLanguage = false
             var captureChapterTitle = false
             var chapterTitle = StringBuilder()
             var chapterStart = 0L
@@ -59,7 +60,7 @@ class Fb2Parser {
                             "author" -> if (inTitleInfo) captureAuthor = true
                             "first-name", "middle-name", "last-name", "nickname" ->
                                 if (captureAuthor) authorParts.add("")
-                            "lang" -> if (inTitleInfo) language = readElementText(parser)
+                            "lang" -> if (inTitleInfo) captureLanguage = true
                             "annotation" -> if (inTitleInfo) {
                                 inAnnotation = true
                                 captureAnnotation = true
@@ -77,6 +78,7 @@ class Fb2Parser {
                     XmlPullParser.TEXT, XmlPullParser.CDSECT -> {
                         val value = parser.text.orEmpty()
                         if (captureBookTitle) title += value
+                        else if (captureLanguage) language = (language.orEmpty() + value).trim()
                         else if (captureAuthor && authorParts.isNotEmpty()) {
                             authorParts[authorParts.lastIndex] = authorParts.last() + value
                         }
@@ -90,6 +92,7 @@ class Fb2Parser {
                     XmlPullParser.END_TAG -> {
                         when (parser.name) {
                             "book-title" -> captureBookTitle = false
+                            "lang" -> captureLanguage = false
                             "author" -> captureAuthor = false
                             "annotation" -> { inAnnotation = false; captureAnnotation = false }
                             "title-info" -> inTitleInfo = false
@@ -130,8 +133,4 @@ class Fb2Parser {
         throw IllegalArgumentException("В ZIP-архиве не найден файл FB2")
     }
 
-    private fun readElementText(parser: XmlPullParser): String {
-        val value = parser.nextText()
-        return value.trim().ifBlank { "" }
-    }
 }
