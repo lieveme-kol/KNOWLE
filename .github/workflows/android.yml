@@ -53,7 +53,6 @@ jobs:
           KEYSTORE_BASE64: ${{ secrets.KNOWLE_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KNOWLE_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KNOWLE_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KNOWLE_KEY_PASSWORD }}
         run: |
           if [ -z "${KEYSTORE_BASE64:-}" ]; then
             echo "No stable signing keystore configured; using temporary debug signing."
@@ -61,11 +60,13 @@ jobs:
           fi
           set -euo pipefail
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/knowle-release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/knowle-release.jks" -storetype PKCS12 -storepass "$KEYSTORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
           {
             echo "KNOWLE_KEYSTORE_FILE=$RUNNER_TEMP/knowle-release.jks"
             echo "KNOWLE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
             echo "KNOWLE_KEY_ALIAS=$KEY_ALIAS"
-            echo "KNOWLE_KEY_PASSWORD=$KEY_PASSWORD"
+            # PKCS12 uses the same password for the store and private key.
+            echo "KNOWLE_KEY_PASSWORD=$KEYSTORE_PASSWORD"
           } >> "$GITHUB_ENV"
 
       - name: Build debug APK
