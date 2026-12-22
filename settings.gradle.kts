@@ -8,4 +8,4 @@ dependencyResolutionManagement {
 rootProject.name = "KNOWLE"
 include(":app")
 include(":core:common", ":core:domain", ":core:ui", ":core:database")
-include(":feature:library", ":feature:import", ":feature:review", ":feature:plan", ":feature:progress")
+include(":feature:library", ":feature:import", ":feature:review", ":feature:plan", ":feature:progress", ":feature:reader")
