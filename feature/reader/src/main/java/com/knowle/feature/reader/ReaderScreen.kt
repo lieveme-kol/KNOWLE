@@ -13,6 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Bookmark
 import androidx.compose.material.icons.outlined.BookmarkAdded
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.Brightness6
 import androidx.compose.material.icons.outlined.NavigateBefore
 import androidx.compose.material.icons.outlined.NavigateNext
@@ -49,8 +51,11 @@ fun ReaderScreen(bookId: String, database: KnowleDatabase, onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var zoom by remember { mutableFloatStateOf(1f) }
+    val savedBookmarks = remember { mutableStateListOf<Int>() }
+    var showContents by remember { mutableStateOf(false) }
+    var showBookmarks by remember { mutableStateOf(false) }
     val isPdf = fileType.equals("PDF", true)
-    val bookmarked = prefs.getInt("bookmark_" + bookId, -1) == page
+    val bookmarked = page in savedBookmarks
 
     LaunchedEffect(bookId) {
         loading = true
@@ -61,6 +66,8 @@ fun ReaderScreen(bookId: String, database: KnowleDatabase, onBack: () -> Unit) {
             filePath = original.filePath
             fileType = original.fileType
             page = prefs.getInt("page_" + bookId, 0)
+            savedBookmarks.clear()
+            savedBookmarks.addAll(prefs.getStringSet("bookmarks_" + bookId, emptySet()).orEmpty().mapNotNull { it.toIntOrNull() }.filter { it >= 0 })
             dark = prefs.getBoolean("dark_" + bookId, false)
             fontSize = prefs.getFloat("font_" + bookId, 18f)
             if (original.fileType.equals("PDF", true)) {
@@ -108,9 +115,14 @@ fun ReaderScreen(bookId: String, database: KnowleDatabase, onBack: () -> Unit) {
                     title = { Column { Text(title, maxLines = 1); Text(if (isPdf) "Оригинал PDF" else "Оригинал FB2", style = MaterialTheme.typography.labelSmall) } },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Назад") } },
                     actions = {
-                        IconButton(onClick = { prefs.edit().putInt("bookmark_" + bookId, if (bookmarked) -1 else page).apply() }) {
-                            Icon(if (bookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.Bookmark, "Закладка")
+                        if (!isPdf) IconButton(onClick = { showContents = true }) { Icon(Icons.Outlined.MenuBook, "Оглавление") }
+                        IconButton(onClick = {
+                            if (bookmarked) savedBookmarks.remove(page) else savedBookmarks.add(page)
+                            prefs.edit().putStringSet("bookmarks_" + bookId, savedBookmarks.map { it.toString() }.toSet()).apply()
+                        }) {
+                            Icon(if (bookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.Bookmark, "Добавить или убрать закладку")
                         }
+                        IconButton(onClick = { showBookmarks = true }) { Icon(Icons.Outlined.Bookmarks, "Закладки") }
                         IconButton(onClick = { dark = !dark; prefs.edit().putBoolean("dark_" + bookId, dark).apply() }) {
                             Icon(Icons.Outlined.Brightness6, "Тема")
                         }
@@ -153,6 +165,45 @@ fun ReaderScreen(bookId: String, database: KnowleDatabase, onBack: () -> Unit) {
                     }
                 }
             }
+        }
+        if (showContents) {
+            AlertDialog(
+                onDismissRequest = { showContents = false },
+                title = { Text("Оглавление") },
+                text = {
+                    Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                        sections.forEachIndexed { index, item ->
+                            TextButton(
+                                onClick = { page = index; zoom = 1f; showContents = false },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(item.title, modifier = Modifier.fillMaxWidth().padding(start = (item.depth * 14).dp), maxLines = 2)
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showContents = false }) { Text("Закрыть") } }
+            )
+        }
+        if (showBookmarks) {
+            AlertDialog(
+                onDismissRequest = { showBookmarks = false },
+                title = { Text("Закладки") },
+                text = {
+                    if (savedBookmarks.isEmpty()) Text("Закладок пока нет")
+                    else Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                        savedBookmarks.sorted().forEach { savedPage ->
+                            TextButton(
+                                onClick = { page = savedPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0)); zoom = 1f; showBookmarks = false },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (isPdf) "Страница ${savedPage + 1}" else sections.getOrNull(savedPage)?.title ?: "Раздел ${savedPage + 1}")
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { showBookmarks = false }) { Text("Закрыть") } }
+            )
         }
     }
 }
