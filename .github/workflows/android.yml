@@ -80,7 +80,7 @@ jobs:
           fi
           echo "Keystore and configured alias verified."
           {
-            echo "KNOWLE_KEYSTORE_FILE=$RUNNER_TEMP/knowle-release.jks"
+            echo "KNOWLE_KEYSTORE_FILE=$RUNNER_TEMP/knowle-release.p12"
             echo "KNOWLE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
             echo "KNOWLE_KEY_ALIAS=$KEY_ALIAS"
             # PKCS12 uses the same password for the store and private key.
