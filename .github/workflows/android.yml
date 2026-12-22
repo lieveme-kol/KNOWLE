@@ -48,7 +48,6 @@ jobs:
           "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Configure stable APK signing
-        if: ${{ secrets.KNOWLE_KEYSTORE_BASE64 != '' }}
         shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KNOWLE_KEYSTORE_BASE64 }}
@@ -56,6 +55,10 @@ jobs:
           KEY_ALIAS: ${{ secrets.KNOWLE_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KNOWLE_KEY_PASSWORD }}
         run: |
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "No stable signing keystore configured; using temporary debug signing."
+            exit 0
+          fi
           set -euo pipefail
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/knowle-release.jks"
           {
