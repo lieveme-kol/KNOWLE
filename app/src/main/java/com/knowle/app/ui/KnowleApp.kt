@@ -26,6 +26,7 @@ import com.knowle.core.database.entity.BookEntity
 import com.knowle.feature.importing.Fb2ImportService
 import com.knowle.feature.importing.ImportResult
 import com.knowle.feature.importing.PdfImportService
+import com.knowle.feature.reader.ReaderScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,13 +49,13 @@ fun KnowleApp(onPaletteChange: () -> Unit) {
     val label = destinations.firstOrNull { it.route == route }?.label ?: "KNOWLE"
     Scaffold(
         topBar = {
-            TopAppBar(
+            if (!route.startsWith("reader/")) TopAppBar(
                 title = { Column { Text("KNOWLE", fontWeight=FontWeight.Bold); Text(label, style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant) } },
                 actions = { IconButton(onClick=onPaletteChange) { Icon(Icons.Outlined.Palette, contentDescription="Сменить тему") } }
             )
         },
         bottomBar = {
-            NavigationBar {
+            if (!route.startsWith("reader/")) NavigationBar {
                 destinations.forEach { item ->
                     NavigationBarItem(
                         selected=route==item.route,
@@ -74,7 +75,7 @@ fun KnowleApp(onPaletteChange: () -> Unit) {
             composable("home") { HomeScreen { nav.navigate("library") } }
             composable("library") { LibraryRoute(onReadBook = { id -> nav.navigate("reader/$id") }) }
             composable("reader/{bookId}", arguments = listOf(navArgument("bookId") { type = NavType.StringType })) { backStack ->
-                ReaderScreen(bookId = backStack.arguments?.getString("bookId").orEmpty(), onBack = { nav.popBackStack() })
+                ReaderScreen(bookId = backStack.arguments?.getString("bookId").orEmpty(), database = (LocalContext.current.applicationContext as KnowleApplication).database, onBack = { nav.popBackStack() })
             }
             composable("review") { InfoScreen("Повторение","Lee будет подбирать задания по темам, которые пора повторить.","Интервальное повторение подключим после учебного движка.") }
             composable("plan") { InfoScreen("План обучения","Персональное расписание занятий, повторений и экзаменов.","Планировщик появится в следующих спринтах.") }
