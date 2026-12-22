@@ -59,10 +59,10 @@ fun ReaderScreen(bookId: String, onBack: () -> Unit) {
         loading = true
         try {
             val pair = withContext(Dispatchers.IO) {
-                val book = app.database.libraryDao().getBook(bookId) ?: error("Книга не найдена")
+                val book = app.database.libraryDao().getBook(bookId) ?: throw IllegalStateException("Книга не найдена")
                 val files = app.database.libraryDao().getBookFiles(bookId)
                 val original = files.firstOrNull { it.fileType == "PDF" || it.fileType == "FB2" || it.fileType == "FB2.ZIP" }
-                    ?: error("Оригинальный файл не найден")
+                    ?: throw IllegalStateException("Оригинальный файл не найден")
                 Triple(book.title, original.filePath, original.fileType)
             }
             bookTitle = pair.first
