@@ -30,6 +30,7 @@ dependencies {
     implementation(project(":core:ui"))
     implementation(project(":core:database"))
     implementation(project(":feature:library"))
+    implementation(project(":feature:import"))
     implementation(project(":feature:review"))
     implementation(project(":feature:plan"))
     implementation(project(":feature:progress"))
