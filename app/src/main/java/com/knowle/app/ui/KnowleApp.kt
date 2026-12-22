@@ -21,6 +21,7 @@ import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import androidx.navigation.compose.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.knowle.app.BuildConfig
 import com.knowle.app.KnowleApplication
 import com.knowle.core.database.entity.BookEntity
 import com.knowle.feature.importing.Fb2ImportService
@@ -46,12 +47,17 @@ fun KnowleApp(onPaletteChange: () -> Unit) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route ?: "home"
-    val label = destinations.firstOrNull { it.route == route }?.label ?: "KNOWLE"
+    val label = destinations.firstOrNull { it.route == route }?.label ?: if (route == "settings") "Настройки" else "KNOWLE"
     Scaffold(
         topBar = {
             if (!route.startsWith("reader/")) TopAppBar(
                 title = { Column { Text("KNOWLE", fontWeight=FontWeight.Bold); Text(label, style=MaterialTheme.typography.labelSmall, color=MaterialTheme.colorScheme.onSurfaceVariant) } },
-                actions = { IconButton(onClick=onPaletteChange) { Icon(Icons.Outlined.Palette, contentDescription="Сменить тему") } }
+                actions = {
+                    IconButton(onClick = onPaletteChange) { Icon(Icons.Outlined.Palette, contentDescription = "Сменить тему") }
+                    IconButton(onClick = { if (route != "settings") nav.navigate("settings") { launchSingleTop = true } }) {
+                        Icon(Icons.Outlined.Settings, contentDescription = "Настройки")
+                    }
+                }
             )
         },
         bottomBar = {
@@ -73,6 +79,7 @@ fun KnowleApp(onPaletteChange: () -> Unit) {
     ) { padding ->
         NavHost(navController=nav, startDestination="home", modifier=Modifier.padding(padding)) {
             composable("home") { HomeScreen { nav.navigate("library") } }
+            composable("settings") { SettingsScreen(onPaletteChange = onPaletteChange) }
             composable("library") { LibraryRoute(onReadBook = { id -> nav.navigate("reader/$id") }) }
             composable("reader/{bookId}", arguments = listOf(navArgument("bookId") { type = NavType.StringType })) { backStack ->
                 ReaderScreen(bookId = backStack.arguments?.getString("bookId").orEmpty(), database = (LocalContext.current.applicationContext as KnowleApplication).database, onBack = { nav.popBackStack() })
