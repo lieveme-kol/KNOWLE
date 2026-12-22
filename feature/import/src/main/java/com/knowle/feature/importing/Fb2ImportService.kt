@@ -10,6 +10,7 @@ import com.knowle.core.database.entity.BookEntity
 import com.knowle.core.database.entity.BookFileEntity
 import com.knowle.core.database.entity.ImportJobEntity
 import java.util.UUID
+import java.io.ByteArrayInputStream
 
 sealed interface ImportResult {
     data class Imported(val bookId: String, val title: String, val chapterCount: Int) : ImportResult
@@ -43,6 +44,8 @@ class Fb2ImportService(
             return ImportResult.Duplicate(duplicate.id, duplicate.title)
         }
 
+        val extracted = storage.saveBook(bookId, "extracted.txt", ByteArrayInputStream(parsed.plainText.toByteArray(Charsets.UTF_8)))
+
         val now = System.currentTimeMillis()
         val book = BookEntity(
             id = bookId,
@@ -55,14 +58,25 @@ class Fb2ImportService(
             status = "IMPORTED",
             originalFileId = bookId
         )
-        val file = BookFileEntity(
-            id = UUID.randomUUID().toString(),
-            bookId = bookId,
-            filePath = stored.path,
-            fileSize = stored.size,
-            checksum = stored.sha256,
-            fileType = if (zipped) "FB2.ZIP" else "FB2",
-            createdAt = now
+        val files = listOf(
+            BookFileEntity(
+                id = UUID.randomUUID().toString(),
+                bookId = bookId,
+                filePath = stored.path,
+                fileSize = stored.size,
+                checksum = stored.sha256,
+                fileType = if (zipped) "FB2.ZIP" else "FB2",
+                createdAt = now
+            ),
+            BookFileEntity(
+                id = UUID.randomUUID().toString(),
+                bookId = bookId,
+                filePath = extracted.path,
+                fileSize = extracted.size,
+                checksum = extracted.sha256,
+                fileType = "EXTRACTED_TEXT",
+                createdAt = now
+            )
         )
         val chapters = parsed.chapters.map {
             BookChapterEntity(
@@ -99,7 +113,7 @@ class Fb2ImportService(
             errorCode = null
         )
         try {
-            database.libraryDao().insertImportedBook(book, file, chapters, job)
+            database.libraryDao().insertImportedBook(book, files, chapters, job)
         } catch (error: Throwable) {
             storage.bookDirectory(bookId).deleteRecursively()
             throw error
