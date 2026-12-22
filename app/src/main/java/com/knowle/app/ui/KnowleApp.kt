@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.knowle.app.KnowleApplication
@@ -70,7 +72,10 @@ fun KnowleApp(onPaletteChange: () -> Unit) {
     ) { padding ->
         NavHost(navController=nav, startDestination="home", modifier=Modifier.padding(padding)) {
             composable("home") { HomeScreen { nav.navigate("library") } }
-            composable("library") { LibraryRoute() }
+            composable("library") { LibraryRoute(onReadBook = { id -> nav.navigate("reader/$id") }) }
+            composable("reader/{bookId}", arguments = listOf(navArgument("bookId") { type = NavType.StringType })) { backStack ->
+                ReaderScreen(bookId = backStack.arguments?.getString("bookId").orEmpty(), onBack = { nav.popBackStack() })
+            }
             composable("review") { InfoScreen("Повторение","Lee будет подбирать задания по темам, которые пора повторить.","Интервальное повторение подключим после учебного движка.") }
             composable("plan") { InfoScreen("План обучения","Персональное расписание занятий, повторений и экзаменов.","Планировщик появится в следующих спринтах.") }
             composable("progress") { InfoScreen("Твой прогресс","Прохождение, усвоение и актуальность знаний.","Статистика появится вместе с системой оценки.") }
@@ -142,7 +147,7 @@ private fun InfoScreen(title:String,description:String,status:String) {
 
 
 @Composable
-private fun LibraryRoute() {
+private fun LibraryRoute(onReadBook: (String) -> Unit) {
     val context = LocalContext.current
     val app = context.applicationContext as KnowleApplication
     val scope = rememberCoroutineScope()
@@ -215,14 +220,14 @@ private fun LibraryRoute() {
                 Text("Импортированные книги · ${books.size}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             items(books.size) { index ->
-                BookListItem(books[index])
+                BookListItem(books[index], onRead = { onReadBook(books[index].id) })
             }
         }
     }
 }
 
 @Composable
-private fun BookListItem(book: BookEntity) {
+private fun BookListItem(book: BookEntity, onRead: () -> Unit) {
     Card(shape = RoundedCornerShape(18.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(16.dp),
@@ -239,6 +244,12 @@ private fun BookListItem(book: BookEntity) {
                 Text(book.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(book.author ?: "Автор не указан", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(book.format + if (book.language != null) " · ${book.language}" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                FilledTonalButton(onClick = onRead, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                    Icon(Icons.Outlined.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Читать оригинал")
+                }
             }
         }
     }
