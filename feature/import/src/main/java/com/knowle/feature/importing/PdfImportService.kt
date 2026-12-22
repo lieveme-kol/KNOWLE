@@ -63,13 +63,13 @@ class PdfImportService(
 
         val bookId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
-        val original = storage.saveBook(bookId, metadata.first, ByteArrayInputStream(bytes))
-        val duplicate = database.libraryDao().findBookByChecksum(original.sha256)
-        if (duplicate != null) {
-            storage.bookDirectory(bookId).deleteRecursively()
-            return ImportResult.Duplicate(duplicate.id, duplicate.title)
-        }
         try {
+            val original = storage.saveBook(bookId, metadata.first, ByteArrayInputStream(bytes))
+            val duplicate = database.libraryDao().findBookByChecksum(original.sha256)
+            if (duplicate != null) {
+                storage.bookDirectory(bookId).deleteRecursively()
+                return ImportResult.Duplicate(duplicate.id, duplicate.title)
+            }
             val extracted = storage.saveBook(bookId, "extracted.txt", ByteArrayInputStream(documentData.third.first.toByteArray(Charsets.UTF_8)))
             val book = BookEntity(bookId, documentData.first, documentData.second, "PDF", null, null, now, "IMPORTED", bookId)
             val files = listOf(
