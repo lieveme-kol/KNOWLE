@@ -16,12 +16,12 @@ interface LibraryDao {
     @Transaction
     suspend fun insertImportedBook(
         book: BookEntity,
-        file: BookFileEntity,
+        files: List<BookFileEntity>,
         chapters: List<BookChapterEntity>,
         job: ImportJobEntity
     ) {
         insertBook(book)
-        upsertBookFile(file)
+        files.forEach { upsertBookFile(it) }
         if (chapters.isNotEmpty()) insertChapters(chapters)
         saveImportJob(job)
     }
