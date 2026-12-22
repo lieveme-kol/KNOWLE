@@ -15,7 +15,8 @@ object Fb2ReaderParser {
     private data class SectionBuilder(
         var title: String = "",
         val text: StringBuilder = StringBuilder(),
-        val depth: Int
+        val depth: Int,
+        val children: MutableList<ReaderSection> = mutableListOf()
     )
 
     fun parse(source: InputStream, zipped: Boolean): List<ReaderSection> {
@@ -71,11 +72,14 @@ object Fb2ReaderParser {
                         val completed = stack.removeLast()
                         val bodyText = completed.text.toString().trim()
                         if (completed.title.isNotBlank() || bodyText.isNotBlank()) {
-                            sections += ReaderSection(
+                            val current = ReaderSection(
                                 title = completed.title.trim().ifBlank { "Раздел ${sections.size + 1}" },
                                 text = bodyText,
                                 depth = completed.depth
                             )
+                            val subtree = listOf(current) + completed.children
+                            if (stack.isNotEmpty()) stack.last().children.addAll(subtree)
+                            else sections.addAll(subtree)
                         }
                     }
                     if (tag == "body") inBody = false
