@@ -7,8 +7,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,59 +27,67 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.knowle.core.database.KnowleDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReaderScreen(
-    title: String,
-    filePath: String,
-    fileType: String,
-    onBack: () -> Unit
-) {
+fun ReaderScreen(bookId: String, database: KnowleDatabase, onBack: () -> Unit) {
     val context = LocalContext.current
-    val prefs = remember(filePath) { context.getSharedPreferences("knowle_reader", 0) }
-    val isPdf = fileType.equals("PDF", true)
-    var dark by remember { mutableStateOf(prefs.getBoolean("dark_$filePath", false)) }
-    var fontSize by remember { mutableFloatStateOf(prefs.getFloat("font_$filePath", 18f)) }
-    var page by remember { mutableIntStateOf(prefs.getInt("page_$filePath", 0)) }
+    val prefs = remember { context.getSharedPreferences("knowle_reader", 0) }
+    var title by remember { mutableStateOf("Чтение") }
+    var filePath by remember { mutableStateOf<String?>(null) }
+    var fileType by remember { mutableStateOf("") }
+    var dark by remember { mutableStateOf(false) }
+    var fontSize by remember { mutableFloatStateOf(18f) }
+    var page by remember { mutableIntStateOf(0) }
     var sections by remember { mutableStateOf<List<ReaderSection>>(emptyList()) }
     var pageCount by remember { mutableIntStateOf(0) }
     var bitmap by remember { mutableStateOf<Bitmap?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var zoom by remember { mutableFloatStateOf(1f) }
-    val bookmarked = remember(page, filePath) { prefs.getInt("bookmark_$filePath", -1) == page }
+    val isPdf = fileType.equals("PDF", true)
+    val bookmarked = prefs.getInt("bookmark_" + bookId, -1) == page
 
-    LaunchedEffect(filePath, fileType) {
+    LaunchedEffect(bookId) {
         loading = true
-        error = null
         try {
-            if (isPdf) {
+            val book = database.libraryDao().getBook(bookId) ?: throw IllegalStateException("Книга не найдена")
+            title = book.title
+            val original = findOriginalBookFile(database, bookId)
+            filePath = original.filePath
+            fileType = original.fileType
+            page = prefs.getInt("page_" + bookId, 0)
+            dark = prefs.getBoolean("dark_" + bookId, false)
+            fontSize = prefs.getFloat("font_" + bookId, 18f)
+            if (original.fileType.equals("PDF", true)) {
                 pageCount = withContext(Dispatchers.IO) {
-                    val fd = ParcelFileDescriptor.open(File(filePath), ParcelFileDescriptor.MODE_READ_ONLY)
+                    val fd = ParcelFileDescriptor.open(File(original.filePath), ParcelFileDescriptor.MODE_READ_ONLY)
                     PdfRenderer(fd).use { it.pageCount }
                 }
-                page = page.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
             } else {
                 sections = withContext(Dispatchers.IO) {
-                    Fb2ReaderParser.parse(File(filePath).inputStream(), fileType.equals("FB2.ZIP", true))
+                    Fb2ReaderParser.parse(File(original.filePath).inputStream(), original.fileType.equals("FB2.ZIP", true))
                 }
-                page = page.coerceIn(0, (sections.size - 1).coerceAtLeast(0))
                 pageCount = sections.size
             }
+            page = page.coerceIn(0, (pageCount - 1).coerceAtLeast(0))
         } catch (e: Exception) {
             error = e.message ?: "Не удалось открыть оригинал"
-        } finally { loading = false }
+        } finally {
+            loading = false
+        }
     }
 
-    LaunchedEffect(filePath, page, isPdf) {
-        prefs.edit().putInt("page_$filePath", page).apply()
+    LaunchedEffect(filePath, page, isPdf, pageCount) {
+        val path = filePath ?: return@LaunchedEffect
+        prefs.edit().putInt("page_" + bookId, page).apply()
         if (isPdf && pageCount > 0) {
             bitmap = withContext(Dispatchers.IO) {
-                val fd = ParcelFileDescriptor.open(File(filePath), ParcelFileDescriptor.MODE_READ_ONLY)
+                val fd = ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY)
                 PdfRenderer(fd).use { renderer ->
                     renderer.openPage(page).use { pdfPage ->
                         val width = 1500
@@ -102,14 +108,12 @@ fun ReaderScreen(
                     title = { Column { Text(title, maxLines = 1); Text(if (isPdf) "Оригинал PDF" else "Оригинал FB2", style = MaterialTheme.typography.labelSmall) } },
                     navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Назад") } },
                     actions = {
-                        IconButton(onClick = {
-                            val next = if (bookmarked) -1 else page
-                            prefs.edit().putInt("bookmark_$filePath", next).apply()
-                        }) { Icon(if (bookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.Bookmark, "Закладка") }
-                        IconButton(onClick = {
-                            dark = !dark
-                            prefs.edit().putBoolean("dark_$filePath", dark).apply()
-                        }) { Icon(Icons.Outlined.Brightness6, "Тема") }
+                        IconButton(onClick = { prefs.edit().putInt("bookmark_" + bookId, if (bookmarked) -1 else page).apply() }) {
+                            Icon(if (bookmarked) Icons.Outlined.BookmarkAdded else Icons.Outlined.Bookmark, "Закладка")
+                        }
+                        IconButton(onClick = { dark = !dark; prefs.edit().putBoolean("dark_" + bookId, dark).apply() }) {
+                            Icon(Icons.Outlined.Brightness6, "Тема")
+                        }
                     }
                 )
             },
@@ -117,7 +121,7 @@ fun ReaderScreen(
                 if (pageCount > 0) Surface(tonalElevation = 3.dp) {
                     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         IconButton(enabled = page > 0, onClick = { page--; zoom = 1f }) { Icon(Icons.Outlined.NavigateBefore, "Предыдущая") }
-                        Text("${page + 1} / $pageCount", style = MaterialTheme.typography.labelLarge)
+                        Text((page + 1).toString() + " / " + pageCount, style = MaterialTheme.typography.labelLarge)
                         IconButton(enabled = page < pageCount - 1, onClick = { page++; zoom = 1f }) { Icon(Icons.Outlined.NavigateNext, "Следующая") }
                     }
                 }
@@ -128,7 +132,7 @@ fun ReaderScreen(
                 error != null -> Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) { Text(error!!) }
                 isPdf -> bitmap?.let { image ->
                     Box(Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.surface).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-                        Image(image.asImageBitmap(), contentDescription = "Страница ${page + 1}", modifier = Modifier.fillMaxWidth().graphicsLayer(scaleX = zoom, scaleY = zoom).pointerInput(Unit) { detectTransformGestures { _, _, scale, _ -> zoom = (zoom * scale).coerceIn(1f, 4f) } })
+                        Image(image.asImageBitmap(), contentDescription = "Страница " + (page + 1), modifier = Modifier.fillMaxWidth().graphicsLayer(scaleX = zoom, scaleY = zoom).pointerInput(Unit) { detectTransformGestures { _, _, scale, _ -> zoom = (zoom * scale).coerceIn(1f, 4f) } })
                     }
                 }
                 else -> {
@@ -140,11 +144,11 @@ fun ReaderScreen(
                             Text(section.text, fontSize = fontSize.sp, lineHeight = (fontSize * 1.55f).sp)
                             Spacer(Modifier.height(24.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Размер текста", style = MaterialTheme.typography.labelMedium)
+                                Text("Размер", style = MaterialTheme.typography.labelMedium)
                                 Slider(value = fontSize, onValueChange = { fontSize = it }, valueRange = 14f..30f, modifier = Modifier.weight(1f))
-                                Text("${fontSize.toInt()}", style = MaterialTheme.typography.labelSmall)
+                                Text(fontSize.toInt().toString(), style = MaterialTheme.typography.labelSmall)
                             }
-                            TextButton(onClick = { prefs.edit().putFloat("font_$filePath", fontSize).apply() }) { Text("Сохранить размер") }
+                            TextButton(onClick = { prefs.edit().putFloat("font_" + bookId, fontSize).apply() }) { Text("Сохранить размер") }
                         }
                     }
                 }
