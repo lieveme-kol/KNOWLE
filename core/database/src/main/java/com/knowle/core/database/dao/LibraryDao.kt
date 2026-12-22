@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import com.knowle.core.database.entity.BookEntity
 import com.knowle.core.database.entity.BookFileEntity
 import com.knowle.core.database.entity.BookChapterEntity
@@ -12,6 +13,19 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface LibraryDao {
+    @Transaction
+    suspend fun insertImportedBook(
+        book: BookEntity,
+        file: BookFileEntity,
+        chapters: List<BookChapterEntity>,
+        job: ImportJobEntity
+    ) {
+        insertBook(book)
+        upsertBookFile(file)
+        if (chapters.isNotEmpty()) insertChapters(chapters)
+        saveImportJob(job)
+    }
+
     @Query("SELECT * FROM books ORDER BY importedAt DESC")
     fun observeBooks(): Flow<List<BookEntity>>
 
