@@ -17,9 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.unit.sp
 import com.knowle.app.KnowleApplication
 import com.knowle.core.database.entity.BookEntity
 import com.knowle.feature.importing.Fb2ImportService
@@ -146,7 +144,7 @@ private fun LibraryRoute() {
     val context = LocalContext.current
     val app = context.applicationContext as KnowleApplication
     val scope = rememberCoroutineScope()
-    val books by app.database.libraryDao().observeBooks().collectAsStateWithLifecycle(initialValue = emptyList())
+    val books by app.database.libraryDao().observeBooks().collectAsState(initial = emptyList())
     var status by rememberSaveable { mutableStateOf("Поддерживаются FB2 и FB2.ZIP. Книги хранятся на устройстве.") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
