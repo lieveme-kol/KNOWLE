@@ -35,17 +35,19 @@ class Fb2ImportService(
         val parsed = parser.parse(ByteArrayInputStream(sourceBytes), zipped)
 
         val bookId = UUID.randomUUID().toString()
-        val stored = storage.saveBook(bookId, metadata.first, ByteArrayInputStream(sourceBytes))
-
-        val duplicate = database.libraryDao().findBookByChecksum(stored.sha256)
-        if (duplicate != null) {
-            storage.bookDirectory(bookId).deleteRecursively()
-            return ImportResult.Duplicate(duplicate.id, duplicate.title)
-        }
-
         try {
-            val extracted = storage.saveBook(bookId, "extracted.txt", ByteArrayInputStream(parsed.plainText.toByteArray(Charsets.UTF_8)))
-    
+            val stored = storage.saveBook(bookId, metadata.first, ByteArrayInputStream(sourceBytes))
+            val duplicate = database.libraryDao().findBookByChecksum(stored.sha256)
+            if (duplicate != null) {
+                storage.bookDirectory(bookId).deleteRecursively()
+                return ImportResult.Duplicate(duplicate.id, duplicate.title)
+            }
+
+            val extracted = storage.saveBook(
+                bookId,
+                "extracted.txt",
+                ByteArrayInputStream(parsed.plainText.toByteArray(Charsets.UTF_8))
+            )
             val now = System.currentTimeMillis()
             val book = BookEntity(
                 id = bookId,
@@ -90,16 +92,18 @@ class Fb2ImportService(
                     processingStatus = "IMPORTED"
                 )
             }.ifEmpty {
-                listOf(BookChapterEntity(
-                    id = UUID.randomUUID().toString(),
-                    bookId = bookId,
-                    parentId = null,
-                    title = "Полный текст",
-                    position = 0,
-                    startOffset = 0,
-                    endOffset = parsed.plainText.length.toLong(),
-                    processingStatus = "IMPORTED"
-                ))
+                listOf(
+                    BookChapterEntity(
+                        id = UUID.randomUUID().toString(),
+                        bookId = bookId,
+                        parentId = null,
+                        title = "Полный текст",
+                        position = 0,
+                        startOffset = 0,
+                        endOffset = parsed.plainText.length.toLong(),
+                        processingStatus = "IMPORTED"
+                    )
+                )
             }
             val job = ImportJobEntity(
                 id = UUID.randomUUID().toString(),
@@ -112,18 +116,12 @@ class Fb2ImportService(
                 status = "COMPLETED",
                 errorCode = null
             )
-            try {
-                database.libraryDao().insertImportedBook(book, files, chapters, job)
-            } catch (error: Throwable) {
-                storage.bookDirectory(bookId).deleteRecursively()
-                throw error
-            }
-    
+            database.libraryDao().insertImportedBook(book, files, chapters, job)
+            return ImportResult.Imported(bookId, parsed.title, chapters.size)
         } catch (error: Throwable) {
             storage.bookDirectory(bookId).deleteRecursively()
             throw error
         }
-        return ImportResult.Imported(bookId, parsed.title, chapters.size)
     }
 
     private fun readBounded(input: java.io.InputStream): ByteArray {
