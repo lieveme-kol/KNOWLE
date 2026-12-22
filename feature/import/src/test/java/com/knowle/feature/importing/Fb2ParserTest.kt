@@ -1,0 +1,54 @@
+package com.knowle.feature.importing
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+@RunWith(RobolectricTestRunner::class)
+class Fb2ParserTest {
+    private val sample = """<?xml version="1.0" encoding="UTF-8"?>
+        <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+          <description><title-info>
+            <book-title>Тестовая книга</book-title>
+            <author><first-name>Иван</first-name><last-name>Петров</last-name></author>
+            <lang>ru</lang><annotation><p>Краткое описание</p></annotation>
+          </title-info></description>
+          <body><section><title><p>Первая глава</p></title><p>Текст первой главы.</p></section>
+          <section><title><p>Вторая глава</p></title><p>Текст второй главы.</p></section></body>
+        </FictionBook>"""
+
+    @Test
+    fun parsesMetadataTextAndChapters() {
+        val result = Fb2Parser().parse(ByteArrayInputStream(sample.toByteArray()))
+
+        assertEquals("Тестовая книга", result.title)
+        assertEquals("Иван Петров", result.author)
+        assertEquals("ru", result.language)
+        assertTrue(result.description.orEmpty().contains("Краткое описание"))
+        assertTrue(result.plainText.contains("Текст первой главы."))
+        assertEquals(2, result.chapters.size)
+        assertEquals("Первая глава", result.chapters.first().title)
+        assertTrue(result.chapters.last().endOffset > result.chapters.last().startOffset)
+    }
+
+    @Test
+    fun parsesFb2InsideZipArchive() {
+        val bytes = ByteArrayOutputStream().also { output ->
+            ZipOutputStream(output).use { zip ->
+                zip.putNextEntry(ZipEntry("folder/book.fb2"))
+                zip.write(sample.toByteArray())
+                zip.closeEntry()
+            }
+        }.toByteArray()
+
+        val result = Fb2Parser().parse(ByteArrayInputStream(bytes), zipped = true)
+        assertEquals("Тестовая книга", result.title)
+        assertEquals(2, result.chapters.size)
+    }
+}
