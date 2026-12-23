@@ -25,4 +25,5 @@ dependencies {
     implementation(libs.androidx.compose.material.icons)
     implementation("androidx.compose.foundation:foundation")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    testImplementation("junit:junit:4.13.2")
 }
