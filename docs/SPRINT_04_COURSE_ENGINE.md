@@ -3,6 +3,15 @@
 ## Goal
 Turn imported books into structured, editable courses and lessons while preserving traceability to the original source. This sprint establishes the learning structure; quizzes, exams and the Lee tutor are later work.
 
+## Implemented foundation (in progress)
+- Added normalized course source, topic and lesson tables.
+- Added Room migration 1→2. Existing single-book courses are backfilled into the new course-source relation.
+- Added transactional persistence for a course, its first version, source books, topics and lessons.
+- Added an offline course generator that maps imported chapters to topics and creates bounded lesson chunks (12,000 characters maximum).
+- Lesson records retain source book, chapter and exact text offsets; source ranges are not silently trimmed.
+- Added a Courses tab where users can select multiple books, create a course and inspect its generated lessons.
+- Added unit tests for chunk continuity, maximum size, paragraph boundaries and invalid chunk sizes.
+
 ## Existing foundation
 - Imported books are stored in `books`, with original files in `book_files`.
 - Extracted chapters are stored in `book_chapters` with source text offsets and optional parent IDs.
@@ -30,6 +39,12 @@ Turn imported books into structured, editable courses and lessons while preservi
 - Data: repositories over Room; source text access through the existing private file storage.
 - Generation: deterministic local baseline first (chapter-to-topic mapping and safe text chunking). AI-assisted enrichment is an optional adapter, not a hard dependency for creating or opening a course.
 - Background: use WorkManager only when lesson generation becomes long-running; persist stage and progress so work can resume.
+
+## Remaining work in this sprint
+- Validate Room 1→2 migration against a real version-1 database and preserve existing books, files and reader data.
+- Add end-to-end course creation tests for one and multiple books, source offsets and transactional rollback.
+- Add outline editing, topic reordering and course version regeneration without overwriting the active version.
+- Verify the new course flow on a physical Samsung Galaxy A15.
 
 ## Acceptance criteria
 - A course can be created from one book and from multiple books.
