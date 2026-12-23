@@ -62,9 +62,10 @@ class CourseCreationService(private val database: KnowleDatabase) {
                 val start = chapter.startOffset.coerceIn(0L, text.length.toLong()).toInt()
                 val end = chapter.endOffset.coerceIn(start.toLong(), text.length.toLong()).toInt()
                 val rawChapterText = text.substring(start, end)
-                val leadingTrim = rawChapterText.length - rawChapterText.trimStart().length
-                val chapterText = rawChapterText.trim()
-                val contentStart = start + leadingTrim
+                // Keep the exact source slice, including boundary whitespace, so stored offsets
+                // always point to the precise characters used by the lesson.
+                val chapterText = rawChapterText
+                val contentStart = start
                 if (chapterText.isNotEmpty()) {
                     val topicId = UUID.randomUUID().toString()
                     topics += CourseTopicEntity(
