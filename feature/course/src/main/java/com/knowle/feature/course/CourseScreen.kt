@@ -57,7 +57,7 @@ fun CourseScreen(database: KnowleDatabase) {
     val current = openedCourse
     if (current != null) {
         val versionId = current.activeVersionId
-        val lessons by androidx.compose.runtime.produceState(initial = emptyList<com.knowle.core.database.entity.CourseLessonEntity>(), current.id, versionId) {
+        val lessons by androidx.compose.runtime.produceState(initialValue = emptyList<com.knowle.core.database.entity.CourseLessonEntity>(), key1 = current.id, key2 = versionId) {
             value = if (versionId == null) emptyList() else database.courseDao().getLessons(versionId)
         }
         LazyColumn(
