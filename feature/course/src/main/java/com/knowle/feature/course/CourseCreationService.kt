@@ -76,7 +76,7 @@ class CourseCreationService(private val database: KnowleDatabase) {
                         description = "Материал из книги «${book.title}»",
                         position = globalPosition
                     )
-                    val chunks = splitIntoChunks(chapterText, MAX_LESSON_CHARS)
+                    val chunks = LessonChunker.split(chapterText, MAX_LESSON_CHARS)
                     chunks.forEachIndexed { chunkIndex, chunk ->
                         val chunkStart = contentStart + chunk.first
                         val chunkEnd = contentStart + chunk.second
@@ -86,7 +86,7 @@ class CourseCreationService(private val database: KnowleDatabase) {
                             versionId = versionId,
                             topicId = topicId,
                             title = if (chunks.size == 1) chapter.title else "${chapter.title} · часть ${chunkIndex + 1}",
-                            content = chapterText.substring(chunk.first, chunk.second).trim(),
+                            content = chapterText.substring(chunk.first, chunk.second),
                             sourceBookId = bookId,
                             sourceChapterId = chapter.id.takeUnless { it.startsWith("synthetic:") },
                             sourceStartOffset = chunkStart.toLong(),
@@ -133,25 +133,6 @@ class CourseCreationService(private val database: KnowleDatabase) {
         )
         database.courseDao().insertCourseStructure(course, version, sources, topics, lessons)
         return courseId
-    }
-
-    private fun splitIntoChunks(text: String, maxChars: Int): List<Pair<Int, Int>> {
-        if (text.length <= maxChars) return listOf(0 to text.length)
-        val result = mutableListOf<Pair<Int, Int>>()
-        var start = 0
-        while (start < text.length) {
-            var end = (start + maxChars).coerceAtMost(text.length)
-            if (end < text.length) {
-                val paragraph = text.lastIndexOf("\n\n", end)
-                val sentence = text.lastIndexOf(". ", end)
-                val boundary = maxOf(paragraph.takeIf { it > start + maxChars / 2 } ?: -1, sentence.takeIf { it > start + maxChars / 2 } ?: -1)
-                if (boundary > start) end = boundary + if (boundary == paragraph) 2 else 1
-            }
-            if (end <= start) end = (start + maxChars).coerceAtMost(text.length)
-            result += start to end
-            start = end
-        }
-        return result
     }
 
     private fun jsonEscape(value: String): String = value
