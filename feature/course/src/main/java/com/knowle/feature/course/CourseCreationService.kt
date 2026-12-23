@@ -61,7 +61,10 @@ class CourseCreationService(private val database: KnowleDatabase) {
             sourceChapters.forEachIndexed { chapterIndex, chapter ->
                 val start = chapter.startOffset.coerceIn(0L, text.length.toLong()).toInt()
                 val end = chapter.endOffset.coerceIn(start.toLong(), text.length.toLong()).toInt()
-                val chapterText = text.substring(start, end).trim()
+                val rawChapterText = text.substring(start, end)
+                val leadingTrim = rawChapterText.length - rawChapterText.trimStart().length
+                val chapterText = rawChapterText.trim()
+                val contentStart = start + leadingTrim
                 if (chapterText.isNotEmpty()) {
                     val topicId = UUID.randomUUID().toString()
                     topics += CourseTopicEntity(
@@ -75,8 +78,8 @@ class CourseCreationService(private val database: KnowleDatabase) {
                     )
                     val chunks = splitIntoChunks(chapterText, MAX_LESSON_CHARS)
                     chunks.forEachIndexed { chunkIndex, chunk ->
-                        val chunkStart = start + chunk.first
-                        val chunkEnd = start + chunk.second
+                        val chunkStart = contentStart + chunk.first
+                        val chunkEnd = contentStart + chunk.second
                         lessons += CourseLessonEntity(
                             id = UUID.randomUUID().toString(),
                             courseId = courseId,
