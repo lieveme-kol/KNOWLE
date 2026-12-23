@@ -12,6 +12,7 @@ object DatabaseProvider {
                 context.applicationContext,
                 KnowleDatabase::class.java,
                 "knowle.db"
-            ).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2)
+            .build().also { instance = it }
         }
 }
