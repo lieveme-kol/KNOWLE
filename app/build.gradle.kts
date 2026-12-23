@@ -68,6 +68,7 @@ dependencies {
     implementation(project(":feature:plan"))
     implementation(project(":feature:progress"))
     implementation(project(":feature:reader"))
+    implementation(project(":feature:course"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
