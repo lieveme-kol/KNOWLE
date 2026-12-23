@@ -9,14 +9,18 @@ import com.knowle.core.database.entity.BookEntity
 import com.knowle.core.database.entity.BookFileEntity
 import com.knowle.core.database.entity.CourseEntity
 import com.knowle.core.database.entity.CourseVersionEntity
+import com.knowle.core.database.entity.CourseSourceEntity
+import com.knowle.core.database.entity.CourseTopicEntity
+import com.knowle.core.database.entity.CourseLessonEntity
 import com.knowle.core.database.entity.ImportJobEntity
 
 @Database(
     entities = [
         BookEntity::class, BookFileEntity::class, BookChapterEntity::class,
-        ImportJobEntity::class, CourseEntity::class, CourseVersionEntity::class
+        ImportJobEntity::class, CourseEntity::class, CourseVersionEntity::class,
+        CourseSourceEntity::class, CourseTopicEntity::class, CourseLessonEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class KnowleDatabase : RoomDatabase() {
