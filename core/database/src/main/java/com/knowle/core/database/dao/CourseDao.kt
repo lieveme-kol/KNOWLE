@@ -6,10 +6,50 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import com.knowle.core.database.entity.CourseEntity
 import com.knowle.core.database.entity.CourseVersionEntity
+import com.knowle.core.database.entity.CourseSourceEntity
+import com.knowle.core.database.entity.CourseTopicEntity
+import com.knowle.core.database.entity.CourseLessonEntity
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface CourseDao {
+    @Transaction
+    suspend fun insertCourseStructure(
+        course: CourseEntity,
+        version: CourseVersionEntity,
+        sources: List<CourseSourceEntity>,
+        topics: List<CourseTopicEntity>,
+        lessons: List<CourseLessonEntity>
+    ) {
+        insertCourse(course)
+        saveVersion(version)
+        if (sources.isNotEmpty()) insertSources(sources)
+        if (topics.isNotEmpty()) insertTopics(topics)
+        if (lessons.isNotEmpty()) insertLessons(lessons)
+    }
+
+    @Query("SELECT * FROM courses WHERE id = :courseId LIMIT 1")
+    suspend fun getCourse(courseId: String): CourseEntity?
+
+    @Query("SELECT * FROM course_topics WHERE versionId = :versionId ORDER BY position")
+    suspend fun getTopics(versionId: String): List<CourseTopicEntity>
+
+    @Query("SELECT * FROM course_lessons WHERE versionId = :versionId ORDER BY position")
+    suspend fun getLessons(versionId: String): List<CourseLessonEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertSources(sources: List<CourseSourceEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertTopics(topics: List<CourseTopicEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertLessons(lessons: List<CourseLessonEntity>)
+
+    @Query("UPDATE courses SET activeVersionId = :versionId, updatedAt = :updatedAt WHERE id = :courseId")
+    suspend fun activateVersion(courseId: String, versionId: String, updatedAt: Long)
+
     @Query("SELECT * FROM courses ORDER BY updatedAt DESC")
     fun observeCourses(): Flow<List<CourseEntity>>
 
