@@ -13,19 +13,20 @@ Build a complete offline-first course engine from one or more imported books. A 
 - Lessons are generated only after the user confirms the outline.
 - Text is split into lessons of at most 12,000 characters, preferring paragraph and sentence boundaries.
 - Each lesson stores its source book, optional source chapter, and exact start/end character offsets.
-- UTF-8 character offsets are validated against decoded text length, not file byte length.
+- Source offsets use Kotlin/JVM string indices (UTF-16 code units) and are validated against decoded text length, not UTF-8 file byte length. This keeps `substring()` and persisted lesson ranges in the same coordinate system.
 - Regeneration creates a new immutable version and switches the active version atomically. Earlier versions and lessons remain available.
 - Version history is visible, and a previous version can be restored without deleting newer versions.
 - All course generation is local and does not require network or AI access.
 
 ## Reliability and safety
-- Reject empty course titles, empty outlines, blank topic names, duplicate source topics, missing books/files, empty text, oversized source files and invalid source ranges.
+- Reject empty course titles, empty outlines, blank topic names, duplicate source topics, missing books/files, empty text, oversized source files, invalid ranges, overlapping ranges and chapter IDs that do not belong to their selected source book.
+- Escape every JSON control character in saved version metadata, including quotes, backslashes, tabs, line breaks and non-printing control codes.
 - Reject a version that attempts to add books outside the course's original source set.
 - Keep source files immutable.
 - Persist course, version, source relations, topics and lessons in Room transactions.
 - Use stable ordering for topics and lessons.
 - Room migration test verifies legacy course preservation and source backfill.
-- Integration tests cover one/multiple book outline creation, exact source offsets, version regeneration, old-version preservation and invalid empty outlines.
+- Integration tests cover one/multiple book outline creation, exact source offsets including supplementary Unicode characters, version regeneration, old-version preservation, restore, empty outlines, overlapping ranges, foreign chapter IDs, empty source files and JSON control-character escaping.
 - Chunker tests cover continuity, no overlap, size limits and paragraph boundaries.
 
 ## User flow
