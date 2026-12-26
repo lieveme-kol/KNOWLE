@@ -124,7 +124,7 @@ object AssessmentEngine {
     fun toEntities(courseId: String, kind: AssessmentKind, result: AssessmentResult, durationSeconds: Long): Pair<AssessmentAttemptEntity, List<AssessmentAnswerEntity>> {
         val attemptId = UUID.randomUUID().toString()
         val attempt = AssessmentAttemptEntity(
-            attemptId, courseId, result.questions.singleOrNull()?.lessonId.takeIf { kind == AssessmentKind.LESSON },
+            attemptId, courseId, result.questions.firstOrNull()?.lessonId.takeIf { kind == AssessmentKind.LESSON },
             kind.name, result.difficulty, result.answers.size, result.correctCount,
             result.scorePercent, result.masteryPercent, System.currentTimeMillis(), durationSeconds.coerceAtLeast(0)
         )
