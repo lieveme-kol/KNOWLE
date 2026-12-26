@@ -153,6 +153,22 @@ fun CourseScreen(database: KnowleDatabase) {
                             }
                         }
                         Text(item.bookTitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (index > 0 && draft[index - 1].bookId == item.bookId) {
+                            TextButton(onClick = {
+                                val previous = draft[index - 1]
+                                val merged = previous.copy(
+                                    title = "${previous.title} + ${item.title}",
+                                    chapterId = null,
+                                    startOffset = minOf(previous.startOffset, item.startOffset),
+                                    endOffset = maxOf(previous.endOffset, item.endOffset),
+                                    selected = previous.selected || item.selected
+                                )
+                                outline = draft.toMutableList().also { list ->
+                                    list[index - 1] = merged
+                                    list.removeAt(index)
+                                }
+                            }) { Text("Объединить с предыдущей темой") }
+                        }
                     }
                 }
             }
@@ -203,7 +219,8 @@ fun CourseScreen(database: KnowleDatabase) {
             value = if (versionId == null) emptyList() else database.courseDao().getLessons(versionId)
         }
         val versions by androidx.compose.runtime.produceState(
-            initialValue = emptyList<com.knowle.core.database.entity.CourseVersionEntity>(), key1 = current.id
+            initialValue = emptyList<com.knowle.core.database.entity.CourseVersionEntity>(),
+            key1 = current.id, key2 = current.activeVersionId
         ) { value = database.courseDao().getVersions(current.id) }
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -218,6 +235,29 @@ fun CourseScreen(database: KnowleDatabase) {
                     Text("Редактировать структуру / создать версию")
                 }
                 Text("Старая версия остаётся сохранённой после создания новой.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("История версий", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+            items(versions, key = { it.id }) { version ->
+                Card(shape = RoundedCornerShape(14.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Версия ${version.versionNumber}", fontWeight = FontWeight.SemiBold)
+                            Text(version.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (version.isActive) {
+                            Text("Активна", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
+                        } else {
+                            TextButton(onClick = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        database.courseDao().restoreVersion(current.id, version.id, System.currentTimeMillis())
+                                    }
+                                    openedCourse = database.courseDao().getCourse(current.id)
+                                }) { Text("Вернуть") }
+                            }
+                        }
+                    }
+                }
             }
             items(lessons, key = { it.id }) { lesson ->
                 Card(shape = RoundedCornerShape(18.dp)) {
