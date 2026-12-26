@@ -61,7 +61,7 @@ object AssessmentEngine {
         val candidates = ordered.flatMap { lesson ->
             val sentences = splitSentences(lesson.content)
             if (sentences.size < 2) emptyList() else {
-                val selected = sentences.sortedByDescending { meaningfulWords(it).size }.take(1)
+                val selected = sentences.sortedByDescending { meaningfulWords(it).size }.take(difficulty.coerceIn(1, 3))
                 val distractors = sentences.filterNot { it in selected }.sortedBy { stableHash(it) }
                 selected.mapNotNull { answer ->
                     val options = (listOf(answer) + distractors.take(3)).distinct()
