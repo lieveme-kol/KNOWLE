@@ -107,11 +107,15 @@ class CourseCreationService(private val database: KnowleDatabase) {
         val normalizedTitle = title.trim()
         require(normalizedTitle.isNotEmpty()) { "Укажи название курса" }
         val selected = validateOutline(outline)
-        val sources = database.courseDao().getSources(courseId).map { it.bookId }.toSet()
-        require(selected.all { it.bookId in sources }) {
+        val existingSources = database.courseDao().getSources(courseId).map { it.bookId }.toSet()
+        val allowedSources = existingSources.ifEmpty { setOfNotNull(course.bookId) }
+        require(selected.all { it.bookId in allowedSources }) {
             "Нельзя добавить в новую версию книгу, которой нет среди исходных материалов курса"
         }
         val now = System.currentTimeMillis()
+        val missingSources = selected.map { it.bookId }.distinct()
+            .filterNot { it in existingSources }
+            .map { CourseSourceEntity(UUID.randomUUID().toString(), courseId, it, now) }
         val versionId = UUID.randomUUID().toString()
         val nextNumber = (database.courseDao().getVersions(courseId).maxOfOrNull { it.versionNumber } ?: 0) + 1
         val generated = generateStructure(courseId, versionId, selected, now)
@@ -120,7 +124,7 @@ class CourseCreationService(private val database: KnowleDatabase) {
             title = normalizedTitle, structureJson = structureJson(normalizedTitle, selected),
             createdAt = now, isActive = true
         )
-        database.courseDao().insertNextVersion(courseId, version, generated.first, generated.second, now)
+        database.courseDao().insertNextVersion(courseId, version, generated.first, generated.second, missingSources, now)
         return versionId
     }
 
