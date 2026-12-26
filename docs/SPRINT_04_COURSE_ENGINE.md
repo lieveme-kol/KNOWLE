@@ -39,6 +39,30 @@ Build a complete offline-first course engine from one or more imported books. A 
 7. Edit the structure later to create a new version. The previous version remains available.
 8. Restore any earlier version from version history.
 
+## Release acceptance checklist
+
+### Automated checks
+- [ ] Android debug APK assembles with the stable signing key configured in CI.
+- [ ] Room database, FB2 import, reader and course unit tests pass.
+- [ ] Room exports schema version 2 and CI verifies the exact 2.json file.
+- [ ] Migration 1→2 preserves the legacy course, linked book, source file, chapters and version records; PRAGMA foreign_key_check reports no violations.
+- [ ] Course tests cover one/multiple source books, Unicode offsets, 12,000-character lesson limits, gap-free chunking, overlapping ranges, foreign chapter IDs, empty/missing files, JSON escaping, immutable old versions, restore, monotonic version numbering and rejection of unregistered books.
+
+### Physical-device checks (Samsung Galaxy A15)
+- [ ] Install the signed APK over the previous installed build without uninstalling; confirm the existing library and courses remain.
+- [ ] Fresh-install the APK; confirm the app opens and the course screen has a useful empty state.
+- [ ] Create a course from one book and from multiple books.
+- [ ] Rename the course and topics; exclude a topic; reorder topics; merge adjacent topics from the same book.
+- [ ] Confirm that no lessons are written before the outline is confirmed.
+- [ ] Confirm generated lessons stay within 12,000 characters and preserve the exact source text and offsets.
+- [ ] Close and reopen the app; confirm course, lessons and source links persist.
+- [ ] Regenerate the course; confirm the previous version remains readable.
+- [ ] Restore an older version; confirm the active title, lessons and active-version marker all switch together.
+- [ ] Attempt to restore a version belonging to another course; confirm the operation is rejected without changing either course.
+- [ ] Repeat course creation, regeneration and restore in airplane mode.
+
+Record device model, Android version, installed app version, test date and any failed step before marking the device gate complete.
+
 ## Explicitly out of scope
 - Knowledge checks, quizzes and exams (Sprint 05).
 - Lee conversational tutor and AI-assisted lesson enrichment (Sprint 06).
