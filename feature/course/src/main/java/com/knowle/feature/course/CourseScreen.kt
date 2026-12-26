@@ -75,7 +75,7 @@ fun CourseScreen(database: KnowleDatabase) {
                             ?: throw IllegalStateException("У курса нет активной версии")
                         val topics = database.courseDao().getTopics(versionId)
                         val lessons = database.courseDao().getLessons(versionId)
-                        topics.mapNotNull { topic ->
+                        val savedOutline = topics.mapNotNull { topic ->
                             val topicLessons = lessons.filter { it.topicId == topic.id }
                             val first = topicLessons.minByOrNull { it.sourceStartOffset } ?: return@mapNotNull null
                             val last = topicLessons.maxByOrNull { it.sourceEndOffset } ?: first
@@ -90,6 +90,12 @@ fun CourseScreen(database: KnowleDatabase) {
                                 endOffset = last.sourceEndOffset,
                                 selected = true
                             )
+                        }
+                        if (savedOutline.isNotEmpty()) savedOutline
+                        else {
+                            val sourceIds = database.courseDao().getSources(course.id).map { it.bookId }
+                                .ifEmpty { listOfNotNull(course.bookId) }
+                            service.proposeOutline(sourceIds)
                         }
                     }
                 }
