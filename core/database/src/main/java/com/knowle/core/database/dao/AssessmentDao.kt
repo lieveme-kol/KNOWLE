@@ -24,8 +24,8 @@ interface AssessmentDao {
         if (answers.isNotEmpty()) insertAnswers(answers)
     }
 
-    @Query("SELECT * FROM assessment_attempts WHERE courseId = :courseId ORDER BY completedAt DESC")
-    fun observeAttempts(courseId: String): Flow<List<AssessmentAttemptEntity>>
+    @Query("SELECT * FROM assessment_attempts ORDER BY completedAt DESC")
+    fun observeAllAttempts(): Flow<List<AssessmentAttemptEntity>>
 
     @Query("SELECT * FROM assessment_attempts WHERE courseId = :courseId ORDER BY completedAt DESC")
     suspend fun getAttempts(courseId: String): List<AssessmentAttemptEntity>
