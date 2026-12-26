@@ -30,6 +30,7 @@ class CourseCreationService(private val database: KnowleDatabase) {
         val ids = bookIds.distinct()
         require(ids.isNotEmpty()) { "Выбери хотя бы одну книгу" }
         val result = mutableListOf<CourseOutlineItem>()
+        var totalSourceBytes = 0L
         ids.forEach { bookId ->
             val book = database.libraryDao().getBook(bookId)
                 ?: throw IllegalArgumentException("Одна из выбранных книг больше не найдена")
@@ -39,6 +40,8 @@ class CourseCreationService(private val database: KnowleDatabase) {
             val file = File(extracted.filePath)
             require(file.isFile && file.length() > 0L) { "Не найден текст книги «${book.title}»" }
             require(file.length() <= MAX_SOURCE_BYTES) { "Книга «${book.title}» слишком велика для обработки" }
+            totalSourceBytes += file.length()
+            require(totalSourceBytes <= MAX_TOTAL_SOURCE_BYTES) { "Выбранные книги слишком велики для одного курса. Раздели их на несколько курсов." }
             val sourceLength = file.readText(Charsets.UTF_8).length.toLong()
             val chapters = database.libraryDao().getChapters(bookId)
             // Parent sections may cover the same source range as their children. Use leaf chapters
@@ -128,6 +131,8 @@ class CourseCreationService(private val database: KnowleDatabase) {
         require(selected.map { "${it.bookId}:${it.chapterId ?: it.startOffset}" }.distinct().size == selected.size) {
             "В структуре есть повторяющиеся темы"
         }
+        val sourceTextCache = mutableMapOf<String, String>()
+        val sourceBytes = mutableMapOf<String, Long>()
         selected.forEach {
             require(it.startOffset >= 0 && it.endOffset > it.startOffset) { "У темы «${it.title}» некорректный диапазон текста" }
             val book = database.libraryDao().getBook(it.bookId)
@@ -138,7 +143,12 @@ class CourseCreationService(private val database: KnowleDatabase) {
             require(sourceFile.isFile && sourceFile.length() <= MAX_SOURCE_BYTES) {
                 "Исходный текст книги «${book.title}» изменился или недоступен. Обнови структуру курса."
             }
-            require(it.endOffset <= sourceFile.readText(Charsets.UTF_8).length.toLong()) {
+            sourceBytes[it.bookId] = sourceFile.length()
+            require(sourceBytes.values.sum() <= MAX_TOTAL_SOURCE_BYTES) {
+                "Исходные книги слишком велики для одной версии курса. Раздели материал на несколько курсов."
+            }
+            val sourceText = sourceTextCache.getOrPut(it.bookId) { sourceFile.readText(Charsets.UTF_8) }
+            require(it.endOffset <= sourceText.length.toLong()) {
                 "Диапазон темы «${it.title}» больше исходного текста. Обнови структуру курса."
             }
         }
@@ -153,10 +163,15 @@ class CourseCreationService(private val database: KnowleDatabase) {
     ): Pair<List<CourseTopicEntity>, List<CourseLessonEntity>> {
         val topics = mutableListOf<CourseTopicEntity>()
         val lessons = mutableListOf<CourseLessonEntity>()
+        val sourceTextCache = mutableMapOf<String, String>()
         outline.forEachIndexed { topicPosition, item ->
-            val file = database.libraryDao().getBookFiles(item.bookId)
-                .first { it.fileType == "EXTRACTED_TEXT" }
-            val source = File(file.filePath).readText(Charsets.UTF_8)
+            var source = sourceTextCache[item.bookId]
+            if (source == null) {
+                val file = database.libraryDao().getBookFiles(item.bookId)
+                    .first { it.fileType == "EXTRACTED_TEXT" }
+                source = File(file.filePath).readText(Charsets.UTF_8)
+                sourceTextCache[item.bookId] = source
+            }
             require(item.endOffset <= source.length.toLong()) {
                 "Диапазон темы «${item.title}» выходит за пределы текста. Пересобери структуру курса."
             }
@@ -208,5 +223,6 @@ class CourseCreationService(private val database: KnowleDatabase) {
     private companion object {
         const val MAX_LESSON_CHARS = 12_000
         const val MAX_SOURCE_BYTES = 80L * 1024L * 1024L
+        const val MAX_TOTAL_SOURCE_BYTES = 100L * 1024L * 1024L
     }
 }
