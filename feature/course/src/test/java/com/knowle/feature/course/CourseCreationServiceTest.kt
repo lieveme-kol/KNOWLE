@@ -110,6 +110,84 @@ class CourseCreationServiceTest {
         assertTrue(database.courseDao().getAllCoursesOnce().isEmpty())
     }
 
+    @Test
+    fun rejectsOverlappingSourceRangesBeforeWritingCourse() = runBlocking {
+        addBook("book-a", "Книга", "0123456789")
+        val service = CourseCreationService(database)
+        val original = service.proposeOutline(listOf("book-a")).single()
+        val overlapping = original.copy(
+            chapterId = null,
+            title = "Пересекающаяся тема",
+            startOffset = 2L,
+            endOffset = 8L
+        )
+        val error = runCatching {
+            service.createCourseFromOutline("Курс", listOf(original, overlapping))
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(database.courseDao().getAllCoursesOnce().isEmpty())
+    }
+
+    @Test
+    fun rejectsChapterIdThatBelongsToAnotherBook() = runBlocking {
+        addBook("book-a", "Первая книга", "Первый материал.")
+        addBook("book-b", "Вторая книга", "Второй материал.")
+        val service = CourseCreationService(database)
+        val outline = service.proposeOutline(listOf("book-a"))
+            .map { it.copy(chapterId = "chapter-book-b") }
+
+        val error = runCatching {
+            service.createCourseFromOutline("Курс", outline)
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(database.courseDao().getAllCoursesOnce().isEmpty())
+    }
+
+    @Test
+    fun rejectsEmptyExtractedSourceFile() = runBlocking {
+        addBook("book-empty", "Пустая книга", "")
+        val error = runCatching {
+            CourseCreationService(database).proposeOutline(listOf("book-empty"))
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun serializesAllJsonControlCharactersAndQuotesSafely() = runBlocking {
+        addBook("book-a", "Книга", "Материал.")
+        val service = CourseCreationService(database)
+        val outline = service.proposeOutline(listOf("book-a"))
+        val unsafeTitle = "Курс\u0001\n\"тест\""
+        val courseId = service.createCourseFromOutline(unsafeTitle, outline)
+        val course = database.courseDao().getCourse(courseId)!!
+        val json = database.courseDao().getVersions(courseId).single().structureJson
+
+        assertEquals(unsafeTitle, course.title)
+        assertTrue(json.contains("\\\\u0001"))
+        assertTrue(json.contains("\\\\n"))
+        assertTrue(json.contains("\\\\\""))
+        assertFalse(json.any { it.code in 0..31 })
+    }
+
+    @Test
+    fun sourceOffsetsUseDecodedStringIndicesForSupplementaryUnicode() = runBlocking {
+        val source = "А😀Б"
+        addBook("book-unicode", "Unicode", source)
+        val service = CourseCreationService(database)
+        val outline = service.proposeOutline(listOf("book-unicode"))
+        assertEquals(source.length.toLong(), outline.single().endOffset)
+
+        val courseId = service.createCourseFromOutline("Unicode", outline)
+        val versionId = database.courseDao().getCourse(courseId)!!.activeVersionId!!
+        val lesson = database.courseDao().getLessons(versionId).single()
+        assertEquals(source, lesson.content)
+        assertEquals(0L, lesson.sourceStartOffset)
+        assertEquals(source.length.toLong(), lesson.sourceEndOffset)
+    }
+
     private suspend fun addBook(id: String, title: String, text: String) {
         val file = File.createTempFile("knowle-course-", ".txt")
         file.writeText(text, Charsets.UTF_8)
