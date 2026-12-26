@@ -58,7 +58,6 @@ fun AssessmentScreen(database: KnowleDatabase) {
     var activeDifficulty by remember { mutableStateOf(1) }
     var message by remember { mutableStateOf("Выбери курс и начни проверку знаний.") }
     var busy by remember { mutableStateOf(false) }
-    var historyLessonId by remember { mutableStateOf<String?>(null) }
 
     val course = selectedCourse
     val lessons by produceState(initialValue = emptyList<CourseLessonEntity>(), key1 = course?.id, key2 = course?.activeVersionId) {
@@ -66,10 +65,13 @@ fun AssessmentScreen(database: KnowleDatabase) {
             database.courseDao().getLessons(course.activeVersionId)
         }
     }
+    val topics by produceState(initialValue = emptyList<com.knowle.core.database.entity.CourseTopicEntity>(), key1 = course?.id, key2 = course?.activeVersionId) {
+        value = if (course?.activeVersionId == null) emptyList() else withContext(Dispatchers.IO) { database.courseDao().getTopics(course.activeVersionId) }
+    }
     val allAttempts by database.assessmentDao().observeAllAttempts().collectAsState(initial = emptyList())
     val attempts = allAttempts.filter { it.courseId == course?.id }
 
-    fun start(kind: AssessmentKind, lesson: CourseLessonEntity? = null) {
+    fun start(kind: AssessmentKind, lesson: CourseLessonEntity? = null, selectedLessons: List<CourseLessonEntity>? = null) {
         val current = course ?: return
         scope.launch {
             busy = true
@@ -79,7 +81,7 @@ fun AssessmentScreen(database: KnowleDatabase) {
                     database.assessmentDao().getAttempts(current.id).map { it.scorePercent }
                 }
                 val difficulty = AssessmentEngine.chooseDifficulty(previous)
-                val source = if (lesson == null) lessons else listOf(lesson)
+                val source = selectedLessons ?: if (lesson == null) lessons else listOf(lesson)
                 val generated = withContext(Dispatchers.Default) {
                     AssessmentEngine.generate(source, difficulty, kind == AssessmentKind.EXAM)
                 }
@@ -152,7 +154,7 @@ fun AssessmentScreen(database: KnowleDatabase) {
             item {
                 Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (assessmentKind == AssessmentKind.EXAM) "Экзамен завершён" else "Тест завершён", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(when (assessmentKind) { AssessmentKind.EXAM -> "Экзамен завершён"; AssessmentKind.SECTION -> "Экзамен по разделу завершён"; else -> "Тест завершён" }, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                         Text("${activeResult.scorePercent}%", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
                         Text("Освоение: ${activeResult.masteryPercent}% · Верно: ${activeResult.correctCount} из ${activeResult.answers.size}")
                         Text(if (activeResult.masteryPercent >= 80) "Материал усвоен хорошо. Можно двигаться дальше." else "Есть пробелы. Разбери ошибки и попробуй пересдать.")
@@ -222,6 +224,11 @@ fun AssessmentScreen(database: KnowleDatabase) {
             item {
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Экзамены по разделам", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        topics.forEach { topic ->
+                            val topicLessons = lessons.filter { it.topicId == topic.id }
+                            TextButton(onClick = { start(AssessmentKind.SECTION, selectedLessons = topicLessons) }, enabled = !busy && topicLessons.isNotEmpty()) { Text("Экзамен: " + topic.title) }
+                        }
                         Text("Итоговый экзамен", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text("Вопросы по всем урокам активной версии курса.")
                         Button(onClick = { start(AssessmentKind.EXAM) }, enabled = !busy && lessons.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Начать экзамен") }
