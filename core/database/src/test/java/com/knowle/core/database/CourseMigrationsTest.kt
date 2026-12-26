@@ -21,6 +21,7 @@ class CourseMigrationsTest {
             .callback(object : SupportSQLiteOpenHelper.Callback(1) {
                 override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                     db.execSQL("CREATE TABLE books (id TEXT NOT NULL PRIMARY KEY)")
+                    db.execSQL("CREATE TABLE book_files (id TEXT NOT NULL PRIMARY KEY, bookId TEXT NOT NULL, filePath TEXT NOT NULL)")
                     db.execSQL("CREATE TABLE courses (id TEXT NOT NULL PRIMARY KEY, bookId TEXT, updatedAt INTEGER NOT NULL)")
                     db.execSQL("CREATE TABLE course_versions (id TEXT NOT NULL PRIMARY KEY)")
                     db.execSQL("CREATE TABLE book_chapters (id TEXT NOT NULL PRIMARY KEY)")
@@ -36,7 +37,10 @@ class CourseMigrationsTest {
         try {
             val db = helper.writableDatabase
             db.execSQL("INSERT INTO books(id) VALUES ('book-existing')")
+            db.execSQL("INSERT INTO book_files(id, bookId, filePath) VALUES ('file-existing', 'book-existing', '/private/book.fb2')")
+            db.execSQL("INSERT INTO book_chapters(id) VALUES ('chapter-existing')")
             db.execSQL("INSERT INTO courses(id, bookId, updatedAt) VALUES ('course-existing', 'book-existing', 12345)")
+            db.execSQL("INSERT INTO course_versions(id) VALUES ('version-existing')")
 
             MIGRATION_1_2.migrate(db)
 
@@ -45,6 +49,18 @@ class CourseMigrationsTest {
                 assertEquals("book-existing", cursor.getString(0))
             }
             db.query("SELECT COUNT(*) FROM courses WHERE id = 'course-existing'").use { cursor ->
+                check(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM book_files WHERE id = 'file-existing'").use { cursor ->
+                check(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM book_chapters WHERE id = 'chapter-existing'").use { cursor ->
+                check(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+            }
+            db.query("SELECT COUNT(*) FROM course_versions WHERE id = 'version-existing'").use { cursor ->
                 check(cursor.moveToFirst())
                 assertEquals(1, cursor.getInt(0))
             }
