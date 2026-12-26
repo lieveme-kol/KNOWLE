@@ -58,6 +58,7 @@ interface CourseDao {
 
     @Transaction
     suspend fun restoreVersion(courseId: String, versionId: String, updatedAt: Long) {
+        require(getVersion(courseId, versionId) != null) { "Версия курса не найдена" }
         deactivateVersions(courseId)
         markVersionActive(versionId, courseId)
         activateVersion(courseId, versionId, updatedAt)
@@ -97,4 +98,7 @@ interface CourseDao {
 
     @Query("SELECT * FROM course_versions WHERE courseId = :courseId ORDER BY versionNumber DESC")
     suspend fun getVersions(courseId: String): List<CourseVersionEntity>
+
+    @Query("SELECT * FROM course_versions WHERE courseId = :courseId AND id = :versionId LIMIT 1")
+    suspend fun getVersion(courseId: String, versionId: String): CourseVersionEntity?
 }
