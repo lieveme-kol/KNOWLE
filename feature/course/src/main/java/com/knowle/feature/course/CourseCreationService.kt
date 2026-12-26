@@ -137,15 +137,19 @@ class CourseCreationService(private val database: KnowleDatabase) {
         }
         val sourceTextCache = mutableMapOf<String, String>()
         val sourceBytes = mutableMapOf<String, Long>()
+        val chaptersByBook = mutableMapOf<String, List<BookChapterEntity>>()
         selected.forEach {
-            require(it.startOffset >= 0 && it.endOffset > it.startOffset) { "У темы «${it.title}» некорректный диапазон текста" }
+            require(it.bookId.isNotBlank()) { "У темы не указана исходная книга" }
+            require(it.startOffset >= 0 && it.endOffset > it.startOffset) {
+                "У темы «${it.title}» некорректный диапазон текста"
+            }
             val book = database.libraryDao().getBook(it.bookId)
                 ?: throw IllegalArgumentException("Исходная книга больше не найдена")
             val file = database.libraryDao().getBookFiles(it.bookId).firstOrNull { f -> f.fileType == "EXTRACTED_TEXT" }
                 ?: throw IllegalStateException("Для книги «${book.title}» нет извлечённого текста")
             val sourceFile = File(file.filePath)
-            require(sourceFile.isFile && sourceFile.length() <= MAX_SOURCE_BYTES) {
-                "Исходный текст книги «${book.title}» изменился или недоступен. Обнови структуру курса."
+            require(sourceFile.isFile && sourceFile.length() in 1..MAX_SOURCE_BYTES) {
+                "Исходный текст книги «${book.title}» изменился, пуст или недоступен. Обнови структуру курса."
             }
             sourceBytes[it.bookId] = sourceFile.length()
             require(sourceBytes.values.sum() <= MAX_TOTAL_SOURCE_BYTES) {
@@ -154,6 +158,25 @@ class CourseCreationService(private val database: KnowleDatabase) {
             val sourceText = sourceTextCache.getOrPut(it.bookId) { sourceFile.readText(Charsets.UTF_8) }
             require(it.endOffset <= sourceText.length.toLong()) {
                 "Диапазон темы «${it.title}» больше исходного текста. Обнови структуру курса."
+            }
+            require(sourceText.substring(it.startOffset.toInt(), it.endOffset.toInt()).isNotBlank()) {
+                "Тема «${it.title}» не содержит текста"
+            }
+            if (it.chapterId != null) {
+                val chapters = chaptersByBook.getOrPut(it.bookId) {
+                    database.libraryDao().getChapters(it.bookId)
+                }
+                require(chapters.any { chapter -> chapter.id == it.chapterId }) {
+                    "Глава темы «${it.title}» не принадлежит выбранной книге"
+                }
+            }
+        }
+        selected.groupBy { it.bookId }.values.forEach { bookTopics ->
+            val ordered = bookTopics.sortedBy { it.startOffset }
+            ordered.zipWithNext().forEach { (left, right) ->
+                require(left.endOffset <= right.startOffset) {
+                    "Темы «${left.title}» и «${right.title}» пересекаются в исходном тексте"
+                }
             }
         }
         return selected
@@ -220,9 +243,24 @@ class CourseCreationService(private val database: KnowleDatabase) {
         append("]}")
     }
 
-    private fun jsonEscape(value: String): String = value
-        .replace("\\", "\\\\").replace("\"", "\\\"")
-        .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+    private fun jsonEscape(value: String): String = buildString(value.length) {
+        value.forEach { char ->
+            when (char) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\b' -> append("\\b")
+                '\u000C' -> append("\\f")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                in '\u0000'..'\u001F' -> {
+                    append("\\u")
+                    append(char.code.toString(16).padStart(4, '0'))
+                }
+                else -> append(char)
+            }
+        }
+    }
 
     private companion object {
         const val MAX_LESSON_CHARS = 12_000
