@@ -41,7 +41,7 @@ interface CourseDao {
     @Query("SELECT * FROM course_sources WHERE courseId = :courseId ORDER BY addedAt")
     suspend fun getSources(courseId: String): List<CourseSourceEntity>
 
-    @Query("SELECT * FROM course_lessons WHERE versionId = :versionId ORDER BY position")
+    @Query("SELECT course_lessons.* FROM course_lessons INNER JOIN course_topics ON course_topics.id = course_lessons.topicId WHERE course_lessons.versionId = :versionId ORDER BY course_topics.position, course_lessons.position")
     suspend fun getLessons(versionId: String): List<CourseLessonEntity>
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
@@ -55,6 +55,16 @@ interface CourseDao {
 
     @Query("UPDATE courses SET activeVersionId = :versionId, title = (SELECT title FROM course_versions WHERE id = :versionId), updatedAt = :updatedAt WHERE id = :courseId")
     suspend fun activateVersion(courseId: String, versionId: String, updatedAt: Long)
+
+    @Transaction
+    suspend fun restoreVersion(courseId: String, versionId: String, updatedAt: Long) {
+        deactivateVersions(courseId)
+        markVersionActive(versionId, courseId)
+        activateVersion(courseId, versionId, updatedAt)
+    }
+
+    @Query("UPDATE course_versions SET isActive = 1 WHERE id = :versionId AND courseId = :courseId")
+    suspend fun markVersionActive(versionId: String, courseId: String)
 
     @Transaction
     suspend fun insertNextVersion(
