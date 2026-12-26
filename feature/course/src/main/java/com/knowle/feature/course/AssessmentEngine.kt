@@ -6,7 +6,7 @@ import com.knowle.core.database.entity.CourseLessonEntity
 import java.util.UUID
 import kotlin.math.roundToInt
 
-enum class AssessmentKind { LESSON, EXAM }
+enum class AssessmentKind { LESSON, SECTION, EXAM }
 enum class QuestionType { CHOICE, EXPLAIN }
 
 data class AssessmentQuestion(
