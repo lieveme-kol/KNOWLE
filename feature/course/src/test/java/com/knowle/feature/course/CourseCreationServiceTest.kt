@@ -145,6 +145,25 @@ class CourseCreationServiceTest {
     }
 
     @Test
+    fun cannotRestoreVersionFromAnotherCourse() = runBlocking {
+        addBook("book-a", "Книга", "Материал.")
+        val service = CourseCreationService(database)
+        val outline = service.proposeOutline(listOf("book-a"))
+        val firstCourseId = service.createCourseFromOutline("Первый курс", outline)
+        val secondCourseId = service.createCourseFromOutline("Второй курс", outline)
+        val firstVersion = database.courseDao().getCourse(firstCourseId)!!.activeVersionId!!
+        val secondVersion = database.courseDao().getCourse(secondCourseId)!!.activeVersionId!!
+
+        val error = runCatching {
+            database.courseDao().restoreVersion(firstCourseId, secondVersion, System.currentTimeMillis())
+        }.exceptionOrNull()
+
+        assertNotNull(error)
+        assertEquals(firstVersion, database.courseDao().getCourse(firstCourseId)!!.activeVersionId)
+        assertEquals(secondVersion, database.courseDao().getCourse(secondCourseId)!!.activeVersionId)
+    }
+
+    @Test
     fun rejectsSourceDeletedAfterOutlineWasPrepared() = runBlocking {
         addBook("book-a", "Книга", "Материал.")
         val service = CourseCreationService(database)
