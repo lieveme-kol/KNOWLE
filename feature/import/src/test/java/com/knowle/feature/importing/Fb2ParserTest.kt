@@ -39,6 +39,61 @@ class Fb2ParserTest {
     }
 
     @Test
+    fun nestedSectionsKeepParentTextAndProduceContiguousLeafRanges() {
+        val nested = """<?xml version="1.0" encoding="UTF-8"?>
+            <FictionBook><description><title-info><book-title>Вложенная книга</book-title></title-info></description>
+              <body>
+                <section>
+                  <title><p>Родительский раздел</p></title>
+                  <p>Вводный текст родителя.</p>
+                  <section><title><p>Подраздел A</p></title><p>Текст A.</p></section>
+                  <p>Связующий текст между подразделами.</p>
+                  <section><title><p>Подраздел B</p></title><p>Текст B.</p></section>
+                  <p>Заключительный текст родителя.</p>
+                </section>
+              </body>
+            </FictionBook>"""
+
+        val result = Fb2Parser().parse(ByteArrayInputStream(nested.toByteArray()))
+        val chapters = result.chapters
+
+        assertEquals(2, chapters.size)
+        assertEquals("Подраздел A", chapters[0].title)
+        assertEquals("Подраздел B", chapters[1].title)
+        assertEquals(0L, chapters.first().startOffset)
+        assertEquals(result.plainText.length.toLong(), chapters.last().endOffset)
+        chapters.zipWithNext().forEach { (left, right) ->
+            assertEquals(left.endOffset, right.startOffset)
+        }
+        assertEquals(
+            result.plainText,
+            chapters.joinToString("") { chapter ->
+                result.plainText.substring(chapter.startOffset.toInt(), chapter.endOffset.toInt())
+            }
+        )
+        assertTrue(result.plainText.contains("Вводный текст родителя."))
+        assertTrue(result.plainText.contains("Связующий текст между подразделами."))
+        assertTrue(result.plainText.contains("Заключительный текст родителя."))
+    }
+
+    @Test
+    fun textOutsideSectionsIsNotDroppedFromChapterRanges() {
+        val withPreamble = """<?xml version="1.0" encoding="UTF-8"?>
+            <FictionBook><description><title-info><book-title>Книга</book-title></title-info></description>
+              <body><p>Предисловие.</p><section><title><p>Глава</p></title><p>Текст главы.</p></section><p>Послесловие.</p></body>
+            </FictionBook>"""
+
+        val result = Fb2Parser().parse(ByteArrayInputStream(withPreamble.toByteArray()))
+
+        assertEquals(result.plainText, result.chapters.joinToString("") { chapter ->
+            result.plainText.substring(chapter.startOffset.toInt(), chapter.endOffset.toInt())
+        })
+        assertTrue(result.chapters.first().title == "Введение")
+        assertTrue(result.plainText.contains("Предисловие."))
+        assertTrue(result.plainText.contains("Послесловие."))
+    }
+
+    @Test
     fun parsesFb2InsideZipArchive() {
         val bytes = ByteArrayOutputStream().also { output ->
             ZipOutputStream(output).use { zip ->
