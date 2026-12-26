@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -65,11 +66,8 @@ fun AssessmentScreen(database: KnowleDatabase) {
             database.courseDao().getLessons(course.activeVersionId)
         }
     }
-    val attempts by produceState(initialValue = emptyList<AssessmentAttemptEntity>(), key1 = course?.id) {
-        value = if (course == null) emptyList() else withContext(Dispatchers.IO) {
-            database.assessmentDao().getAttempts(course.id)
-        }
-    }
+    val allAttempts by database.assessmentDao().observeAllAttempts().collectAsState(initial = emptyList())
+    val attempts = allAttempts.filter { it.courseId == course?.id }
 
     fun start(kind: AssessmentKind, lesson: CourseLessonEntity? = null) {
         val current = course ?: return
