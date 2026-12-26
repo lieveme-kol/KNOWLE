@@ -38,6 +38,14 @@ class LessonChunkerTest {
     }
 
     @Test
+    fun delimiterAtHardBoundaryNeverMakesChunkTooLarge() {
+        val source = "a".repeat(80) + ". " + "b".repeat(30)
+        val chunks = LessonChunker.split(source, 80)
+        assertTrue(chunks.all { (start, end) -> end - start <= 80 })
+        assertEquals(source, chunks.joinToString("") { (start, end) -> source.substring(start, end) })
+    }
+
+    @Test
     fun rejectsNonPositiveChunkSize() {
         try {
             LessonChunker.split("text", 0)
