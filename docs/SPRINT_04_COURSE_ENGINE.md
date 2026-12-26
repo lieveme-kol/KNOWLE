@@ -46,7 +46,7 @@ Build a complete offline-first course engine from one or more imported books. A 
 - [ ] Room database, FB2 import, reader and course unit tests pass.
 - [ ] Room exports schema version 2 and CI verifies the exact 2.json file.
 - [ ] Migration 1→2 preserves the legacy course, linked book, source file, chapters and version records; PRAGMA foreign_key_check reports no violations.
-- [ ] Course tests cover one/multiple source books, Unicode offsets, 12,000-character lesson limits, gap-free chunking, overlapping ranges, foreign chapter IDs, empty/missing files, JSON escaping, immutable old versions, restore, monotonic version numbering and rejection of unregistered books.
+- [ ] Course tests cover one/multiple source books, nested FB2 section coverage, text outside section tags, Unicode offsets, 12,000-character lesson limits, gap-free chunking, overlapping ranges, foreign chapter IDs, empty/missing files, JSON escaping, immutable old versions, restore, monotonic version numbering and rejection of unregistered books.
 
 ### Physical-device checks (Samsung Galaxy A15)
 - [ ] Install the signed APK over the previous installed build without uninstalling; confirm the existing library and courses remain.
