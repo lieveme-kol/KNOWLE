@@ -3,6 +3,7 @@ package com.knowle.feature.importing
 import android.util.Xml
 import org.xmlpull.v1.XmlPullParser
 import java.io.InputStream
+import java.util.ArrayDeque
 import java.util.zip.ZipInputStream
 
 data class ParsedChapter(
@@ -22,6 +23,14 @@ data class ParsedFb2(
 )
 
 class Fb2Parser {
+    private data class SectionNode(
+        val title: StringBuilder = StringBuilder(),
+        val startOffset: Long,
+        val depth: Int,
+        val children: MutableList<SectionNode> = mutableListOf(),
+        var endOffset: Long = 0L
+    )
+
     fun parse(input: InputStream, zipped: Boolean = false): ParsedFb2 {
         val sourceBytes = readBounded(input, MAX_ARCHIVE_BYTES)
         val source = if (zipped) extractFb2(sourceBytes) else {
@@ -35,29 +44,25 @@ class Fb2Parser {
             }
             var title = ""
             var language: String? = null
-            var author: String? = null
             var description: String? = null
             val authorParts = mutableListOf<String>()
             val body = StringBuilder()
-            val chapters = mutableListOf<ParsedChapter>()
+            val rootSections = mutableListOf<SectionNode>()
+            val sectionStack = ArrayDeque<SectionNode>()
             var inTitleInfo = false
-            var inAnnotation = false
             var inBody = false
-            var inSection = false
-            var sectionDepth = 0
             var captureBookTitle = false
             var captureAuthor = false
             var captureAnnotation = false
             var captureLanguage = false
-            var captureChapterTitle = false
-            var chapterTitle = StringBuilder()
-            var chapterStart = 0L
-            var depth = 0
+            var chapterTitleDepth = -1
+            var chapterTitleTarget: SectionNode? = null
+            var documentDepth = 0
 
             while (parser.eventType != XmlPullParser.END_DOCUMENT) {
                 when (parser.eventType) {
                     XmlPullParser.START_TAG -> {
-                        depth++
+                        documentDepth++
                         when (parser.name) {
                             "title-info" -> inTitleInfo = true
                             "book-title" -> if (inTitleInfo) captureBookTitle = true
@@ -65,18 +70,21 @@ class Fb2Parser {
                             "first-name", "middle-name", "last-name", "nickname" ->
                                 if (captureAuthor) authorParts.add("")
                             "lang" -> if (inTitleInfo) captureLanguage = true
-                            "annotation" -> if (inTitleInfo) {
-                                inAnnotation = true
-                                captureAnnotation = true
-                            }
+                            "annotation" -> if (inTitleInfo) captureAnnotation = true
                             "body" -> inBody = true
                             "section" -> if (inBody) {
-                                inSection = true
-                                sectionDepth = depth
-                                chapterStart = body.length.toLong()
-                                chapterTitle = StringBuilder()
+                                val node = SectionNode(
+                                    startOffset = body.length.toLong(),
+                                    depth = documentDepth
+                                )
+                                val parent = sectionStack.peekLast()
+                                if (parent == null) rootSections += node else parent.children += node
+                                sectionStack.addLast(node)
                             }
-                            "title" -> if (inSection && depth >= sectionDepth + 1) captureChapterTitle = true
+                            "title" -> if (inBody && sectionStack.isNotEmpty()) {
+                                chapterTitleDepth = documentDepth
+                                chapterTitleTarget = sectionStack.peekLast()
+                            }
                         }
                     }
                     XmlPullParser.TEXT, XmlPullParser.CDSECT -> {
@@ -87,7 +95,7 @@ class Fb2Parser {
                             authorParts[authorParts.lastIndex] = authorParts.last() + value
                         }
                         if (captureAnnotation) description = (description.orEmpty() + value)
-                        if (captureChapterTitle) chapterTitle.append(value)
+                        if (chapterTitleDepth >= 0) chapterTitleTarget?.title?.append(value)
                         if (inBody && value.isNotBlank()) {
                             if (body.isNotEmpty() && !body.endsWith("\n")) body.append(' ')
                             body.append(value.trim())
@@ -98,29 +106,91 @@ class Fb2Parser {
                             "book-title" -> captureBookTitle = false
                             "lang" -> captureLanguage = false
                             "author" -> captureAuthor = false
-                            "annotation" -> { inAnnotation = false; captureAnnotation = false }
+                            "annotation" -> captureAnnotation = false
                             "title-info" -> inTitleInfo = false
-                            "title" -> if (captureChapterTitle) captureChapterTitle = false
-                            "section" -> if (inSection && depth == sectionDepth) {
-                                val chapterName = chapterTitle.toString().trim().ifBlank { "Раздел ${chapters.size + 1}" }
-                                val end = body.length.toLong()
-                                if (end > chapterStart) chapters.add(
-                                    ParsedChapter(chapterName, chapters.size, chapterStart, end)
-                                )
-                                inSection = false
+                            "title" -> if (chapterTitleDepth == documentDepth) {
+                                chapterTitleDepth = -1
+                                chapterTitleTarget = null
+                            }
+                            "section" -> if (
+                                sectionStack.isNotEmpty() &&
+                                sectionStack.peekLast().depth == documentDepth
+                            ) {
+                                sectionStack.removeLast().endOffset = body.length.toLong()
                             }
                             "body" -> inBody = false
                         }
-                        depth--
+                        documentDepth--
                     }
                 }
                 parser.next()
             }
-            author = authorParts.map { it.trim() }.filter { it.isNotBlank() }.joinToString(" ").ifBlank { null }
+
+            val chapters = buildChapterRanges(rootSections, body.length.toLong())
+            val author = authorParts.map { it.trim() }.filter { it.isNotBlank() }
+                .joinToString(" ").ifBlank { null }
             if (title.isBlank()) throw IllegalArgumentException("В FB2 не найдено название книги")
             if (body.isBlank()) throw IllegalArgumentException("В FB2 не найден текст книги")
-            return ParsedFb2(title.trim(), author, language, description?.trim()?.ifBlank { null }, body.toString(), chapters)
+            return ParsedFb2(
+                title.trim(),
+                author,
+                language,
+                description?.trim()?.ifBlank { null },
+                body.toString(),
+                chapters
+            )
         }
+    }
+
+    /**
+     * Produces non-overlapping leaf ranges that cover all text inside a section tree.
+     * Text belonging directly to a parent section (before, between or after child sections)
+     * is attached to the nearest child lesson instead of being silently discarded.
+     */
+    private fun buildChapterRanges(
+        roots: List<SectionNode>,
+        sourceLength: Long
+    ): List<ParsedChapter> {
+        val result = mutableListOf<ParsedChapter>()
+
+        fun addRange(name: String, start: Long, end: Long) {
+            if (end > start) {
+                result += ParsedChapter(
+                    title = name.ifBlank { "Раздел ${result.size + 1}" },
+                    position = result.size,
+                    startOffset = start,
+                    endOffset = end
+                )
+            }
+        }
+
+        fun flatten(node: SectionNode, rangeStart: Long, rangeEnd: Long) {
+            val children = node.children.sortedBy { it.startOffset }
+            if (children.isEmpty()) {
+                addRange(node.title.toString().trim(), rangeStart, rangeEnd)
+                return
+            }
+            children.forEachIndexed { index, child ->
+                val childStart = if (index == 0) rangeStart else child.startOffset
+                val childEnd = if (index == children.lastIndex) rangeEnd
+                    else children[index + 1].startOffset
+                flatten(child, childStart, childEnd)
+            }
+        }
+
+        var cursor = 0L
+        roots.sortedBy { it.startOffset }.forEach { root ->
+            if (root.startOffset > cursor) {
+                addRange(if (cursor == 0L) "Введение" else "Дополнительный материал", cursor, root.startOffset)
+            }
+            flatten(root, root.startOffset, root.endOffset)
+            cursor = root.endOffset
+        }
+        if (cursor < sourceLength) {
+            addRange(if (cursor == 0L) "Полный текст" else "Дополнительный материал", cursor, sourceLength)
+        }
+        if (result.isEmpty() && sourceLength > 0L) addRange("Полный текст", 0L, sourceLength)
+        return result
     }
 
     private fun extractFb2(archiveBytes: ByteArray): ByteArray {
