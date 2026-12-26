@@ -26,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -56,6 +55,7 @@ fun AssessmentScreen(database: KnowleDatabase) {
     var result by remember { mutableStateOf<AssessmentResult?>(null) }
     var assessmentKind by remember { mutableStateOf(AssessmentKind.LESSON) }
     var startedAt by remember { mutableStateOf(0L) }
+    var activeDifficulty by remember { mutableStateOf(1) }
     var message by remember { mutableStateOf("Выбери курс и начни проверку знаний.") }
     var busy by remember { mutableStateOf(false) }
     var historyLessonId by remember { mutableStateOf<String?>(null) }
@@ -87,6 +87,7 @@ fun AssessmentScreen(database: KnowleDatabase) {
                     "В материале недостаточно полноценных предложений для теста. Добавь более содержательный текст в урок."
                 }
                 assessmentKind = kind
+                activeDifficulty = difficulty
                 questions = generated
                 questionIndex = 0
                 responses.clear()
@@ -103,7 +104,7 @@ fun AssessmentScreen(database: KnowleDatabase) {
 
     fun finish() {
         val current = course ?: return
-        val graded = AssessmentEngine.result(questions, responses.toMap(), AssessmentEngine.chooseDifficulty(attempts.map { it.scorePercent }))
+        val graded = AssessmentEngine.result(questions, responses.toMap(), activeDifficulty)
         result = graded
         scope.launch {
             busy = true
