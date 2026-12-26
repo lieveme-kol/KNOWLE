@@ -32,6 +32,9 @@ interface CourseDao {
     @Query("SELECT * FROM courses WHERE id = :courseId LIMIT 1")
     suspend fun getCourse(courseId: String): CourseEntity?
 
+    @Query("SELECT * FROM courses")
+    suspend fun getAllCoursesOnce(): List<CourseEntity>
+
     @Query("SELECT * FROM course_topics WHERE versionId = :versionId ORDER BY position")
     suspend fun getTopics(versionId: String): List<CourseTopicEntity>
 
