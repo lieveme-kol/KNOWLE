@@ -58,6 +58,7 @@ fun CourseScreen(database: KnowleDatabase) {
     var message by remember { mutableStateOf("Выбери книги, из которых нужно собрать курс.") }
     var busy by remember { mutableStateOf(false) }
     var openedCourse by remember { mutableStateOf<CourseEntity?>(null) }
+    var openedLesson by remember { mutableStateOf<CourseLessonEntity?>(null) }
     var editingCourse by remember { mutableStateOf<CourseEntity?>(null) }
     var outline by remember { mutableStateOf<List<CourseOutlineItem>?>(null) }
 
@@ -236,6 +237,41 @@ fun CourseScreen(database: KnowleDatabase) {
             initialValue = emptyList<com.knowle.core.database.entity.CourseVersionEntity>(),
             key1 = current.id, key2 = current.activeVersionId
         ) { value = database.courseDao().getVersions(current.id) }
+
+        val topics by androidx.compose.runtime.produceState(
+            initialValue = emptyList<CourseTopicEntity>(),
+            key1 = current.id, key2 = versionId
+        ) {
+            value = if (versionId == null) emptyList() else database.courseDao().getTopics(versionId)
+        }
+        var expandedTopicIds by remember(current.id, versionId) { mutableStateOf<Set<String>>(emptySet()) }
+
+        openedLesson?.let { lesson ->
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                item {
+                    TextButton(onClick = { openedLesson = null }) { Text("← К разделам курса") }
+                    Text(lesson.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                    Text("Учебный материал", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
+                item {
+                    Card(shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(lesson.content, style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Источник привязан · ${lesson.sourceStartOffset}–${lesson.sourceEndOffset}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+            return
+        }
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
@@ -291,12 +327,55 @@ fun CourseScreen(database: KnowleDatabase) {
                     }
                 }
             }
-            items(lessons, key = { it.id }) { lesson ->
-                Card(shape = RoundedCornerShape(18.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(lesson.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(lesson.content.take(420) + if (lesson.content.length > 420) "…" else "", style = MaterialTheme.typography.bodyMedium)
-                        Text("Источник привязан · ${lesson.sourceStartOffset}–${lesson.sourceEndOffset}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            item {
+                Text("Разделы курса", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            }
+            if (topics.isNotEmpty()) {
+                items(topics, key = { it.id }) { topic ->
+                    val topicLessons = lessons.filter { it.topicId == topic.id }
+                    val expanded = topic.id in expandedTopicIds
+                    Card(
+                        onClick = {
+                            expandedTopicIds = if (expanded) expandedTopicIds - topic.id else expandedTopicIds + topic.id
+                        },
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(topic.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Text("${topicLessons.size} уроков", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(if (expanded) "Свернуть" else "Открыть", color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    if (expanded) {
+                        topicLessons.forEach { lesson ->
+                            Card(
+                                onClick = { openedLesson = lesson },
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(lesson.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    Text(lesson.content.take(220) + if (lesson.content.length > 220) "…" else "", style = MaterialTheme.typography.bodyMedium)
+                                    Text("Открыть урок", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                items(lessons, key = { it.id }) { lesson ->
+                    Card(onClick = { openedLesson = lesson }, shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(lesson.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(lesson.content.take(220) + if (lesson.content.length > 220) "…" else "", style = MaterialTheme.typography.bodyMedium)
+                            Text("Открыть урок", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        }
                     }
                 }
             }
