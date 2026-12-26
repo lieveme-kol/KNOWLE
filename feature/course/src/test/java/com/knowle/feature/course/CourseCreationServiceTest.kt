@@ -90,6 +90,14 @@ class CourseCreationServiceTest {
         assertFalse(versions.single { it.id == firstVersion }.isActive)
         assertEquals(firstLessons, database.courseDao().getLessons(firstVersion))
         assertEquals("Переименованная тема", database.courseDao().getTopics(secondVersion).first().title)
+
+        database.courseDao().restoreVersion(courseId, firstVersion, System.currentTimeMillis())
+        val restored = database.courseDao().getCourse(courseId)!!
+        val restoredVersions = database.courseDao().getVersions(courseId)
+        assertEquals(firstVersion, restored.activeVersionId)
+        assertEquals("Первоначальный курс", restored.title)
+        assertTrue(restoredVersions.single { it.id == firstVersion }.isActive)
+        assertFalse(restoredVersions.single { it.id == secondVersion }.isActive)
     }
 
     @Test
