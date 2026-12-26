@@ -1,63 +1,50 @@
-# Sprint 04 — Course engine foundation
+# Sprint 04 — Course engine
 
 ## Goal
-Turn imported books into structured, editable courses and lessons while preserving traceability to the original source. This sprint establishes the learning structure; quizzes, exams and the Lee tutor are later work.
+Build a complete offline-first course engine from one or more imported books. A course has a stable identity and immutable, versioned outlines and lessons. The learner can inspect and edit the proposed outline before generation.
 
-## Implemented foundation (in progress)
-- Added normalized course source, topic and lesson tables.
-- Added Room migration 1→2. Existing single-book courses are backfilled into the new course-source relation.
-- Added transactional persistence for a course, its first version, source books, topics and lessons.
-- Added an offline course generator that maps imported chapters to topics and creates bounded lesson chunks (12,000 characters maximum).
-- Lesson records retain source book, chapter and exact text offsets; source ranges are not silently trimmed.
-- Added a Courses tab where users can select multiple books, create a course and inspect its generated lessons.
-- Added unit tests for chunk continuity, maximum size, paragraph boundaries and invalid chunk sizes.
+## Delivered
+- Normalized Room tables for course sources, topics and lessons.
+- Room migration 1→2, preserving existing courses and backfilling their source-book relation.
+- Transactional course creation and transactional version creation/activation.
+- Multi-book course source mapping.
+- Offline outline proposal based on leaf chapters. Parent sections are excluded when their child sections cover the same source material, avoiding duplicated lessons.
+- Outline editor: rename course and topics, include/exclude topics, reorder topics, and merge adjacent topics from the same source book.
+- Lessons are generated only after the user confirms the outline.
+- Text is split into lessons of at most 12,000 characters, preferring paragraph and sentence boundaries.
+- Each lesson stores its source book, optional source chapter, and exact start/end character offsets.
+- UTF-8 character offsets are validated against decoded text length, not file byte length.
+- Regeneration creates a new immutable version and switches the active version atomically. Earlier versions and lessons remain available.
+- Version history is visible, and a previous version can be restored without deleting newer versions.
+- All course generation is local and does not require network or AI access.
 
-## Existing foundation
-- Imported books are stored in `books`, with original files in `book_files`.
-- Extracted chapters are stored in `book_chapters` with source text offsets and optional parent IDs.
-- The database already contains `courses` and `course_versions`. A course can be linked to one book today, and its version stores a `structureJson` snapshot.
-- Database schema is exported by CI. Any schema change must include a Room migration and migration tests; do not delete or recreate user databases.
+## Reliability and safety
+- Reject empty course titles, empty outlines, blank topic names, duplicate source topics, missing books/files, empty text, oversized source files and invalid source ranges.
+- Reject a version that attempts to add books outside the course's original source set.
+- Keep source files immutable.
+- Persist course, version, source relations, topics and lessons in Room transactions.
+- Use stable ordering for topics and lessons.
+- Room migration test verifies legacy course preservation and source backfill.
+- Integration tests cover one/multiple book outline creation, exact source offsets, version regeneration, old-version preservation and invalid empty outlines.
+- Chunker tests cover continuity, no overlap, size limits and paragraph boundaries.
 
-## Product flow
-1. User chooses one or more imported books and creates a course.
-2. KNOWLE proposes a course title and a draft structure based on the source chapters.
-3. User can rename, reorder, combine or exclude proposed topics before generation is accepted.
-4. KNOWLE creates lessons from selected source ranges, with each lesson retaining source-book and chapter references.
-5. The course is saved locally and remains usable without a network connection.
-6. Re-running generation creates a new course version; it must not silently overwrite the version the user is currently studying.
-
-## Proposed data model
-- Keep `CourseEntity` as the stable course identity.
-- Extend source mapping through a dedicated course-source join entity so a course can reference multiple books without relying on the current single `bookId` field.
-- Store versioned topic/lesson structure in normalized Room entities rather than treating JSON as the only queryable representation. Keep a serialized snapshot only if needed for export/debugging.
-- Every lesson must retain source provenance: book ID, chapter ID where available, and start/end offsets into the extracted text.
-- Add generation status, timestamps and actionable error state so interrupted preparation can resume safely.
-
-## Architecture
-- UI: course list, course creation, source selection, outline editor, course detail and lesson list.
-- Domain: create course, propose outline, edit outline, generate lessons, activate course version.
-- Data: repositories over Room; source text access through the existing private file storage.
-- Generation: deterministic local baseline first (chapter-to-topic mapping and safe text chunking). AI-assisted enrichment is an optional adapter, not a hard dependency for creating or opening a course.
-- Background: use WorkManager only when lesson generation becomes long-running; persist stage and progress so work can resume.
-
-## Remaining work in this sprint
-- Validate Room 1→2 migration against a real version-1 database and preserve existing books, files and reader data.
-- Add end-to-end course creation tests for one and multiple books, source offsets and transactional rollback.
-- Add outline editing, topic reordering and course version regeneration without overwriting the active version.
-- Verify the new course flow on a physical Samsung Galaxy A15.
-
-## Acceptance criteria
-- A course can be created from one book and from multiple books.
-- User can inspect and edit the outline before lesson generation.
-- Generated lessons have stable ordering and source references.
-- Course and lesson data survive app restart and APK update.
-- Re-generation creates a new version and preserves the previous version.
-- Large source books are processed in bounded chunks; never send an entire book as one AI request.
-- Unit tests cover outline mapping, ordering, source offsets, multi-book sources and version activation.
-- Room migration tests prove existing library and reader data survive schema upgrades.
+## User flow
+1. Import one or more supported books.
+2. Open Courses and select source books.
+3. KNOWLE proposes an outline from the source chapters.
+4. Rename, exclude, reorder or merge topics.
+5. Confirm the outline; KNOWLE generates lessons locally.
+6. Open the course and study its lessons.
+7. Edit the structure later to create a new version. The previous version remains available.
+8. Restore any earlier version from version history.
 
 ## Explicitly out of scope
 - Knowledge checks, quizzes and exams (Sprint 05).
-- Lee conversational tutor and cloud AI integration (Sprint 06).
+- Lee conversational tutor and AI-assisted lesson enrichment (Sprint 06).
 - Spaced repetition and adaptive scheduling (Sprint 07).
 - OCR, EPUB, DOCX and TXT import support.
+
+## Acceptance and remaining device verification
+- Automated acceptance is covered by CI build, database/import/reader/course unit tests and Room schema export.
+- The migration test uses a version-1 SQLite fixture and verifies existing course data is retained.
+- Final physical-device acceptance still requires installing the new signed APK on Samsung Galaxy A15 and checking outline editing, creation, regeneration, history and restore.
