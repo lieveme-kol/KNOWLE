@@ -159,7 +159,15 @@ fun CourseScreen(database: KnowleDatabase) {
                             }
                         }
                         Text(item.bookTitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (index > 0 && draft[index - 1].bookId == item.bookId) {
+                        val previousItem = draft.getOrNull(index - 1)
+                        val mergeStart = previousItem?.let { minOf(it.startOffset, item.startOffset) } ?: item.startOffset
+                        val mergeEnd = previousItem?.let { maxOf(it.endOffset, item.endOffset) } ?: item.endOffset
+                        val hasInterveningSource = draft.withIndex().any { entry ->
+                            entry.index != index && entry.index != index - 1 &&
+                                entry.value.bookId == item.bookId &&
+                                entry.value.startOffset < mergeEnd && entry.value.endOffset > mergeStart
+                        }
+                        if (previousItem != null && previousItem.bookId == item.bookId && !hasInterveningSource) {
                             TextButton(onClick = {
                                 val previous = draft[index - 1]
                                 val merged = previous.copy(
