@@ -250,6 +250,9 @@ fun CourseScreen(database: KnowleDatabase) {
                 }
                 Text("Старая версия остаётся сохранённой после создания новой.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text("История версий", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                if (message.isNotBlank()) {
+                    Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
             items(versions, key = { it.id }) { version ->
                 Card(shape = RoundedCornerShape(14.dp)) {
@@ -261,14 +264,28 @@ fun CourseScreen(database: KnowleDatabase) {
                         if (version.isActive) {
                             Text("Активна", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                         } else {
-                            TextButton(onClick = {
-                                scope.launch {
-                                    withContext(Dispatchers.IO) {
-                                        database.courseDao().restoreVersion(current.id, version.id, System.currentTimeMillis())
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        try {
+                                            withContext(Dispatchers.IO) {
+                                                database.courseDao().restoreVersion(
+                                                    current.id,
+                                                    version.id,
+                                                    System.currentTimeMillis()
+                                                )
+                                            }
+                                            openedCourse = database.courseDao().getCourse(current.id)
+                                            message = "Версия ${version.versionNumber} восстановлена"
+                                        } catch (error: Exception) {
+                                            message = error.message ?: "Не удалось восстановить версию курса"
+                                        } finally {
+                                            busy = false
+                                        }
                                     }
-                                    openedCourse = database.courseDao().getCourse(current.id)
-                                    }
-                                }
+                                },
+                                enabled = !busy
                             ) { Text("Вернуть") }
                         }
                     }
