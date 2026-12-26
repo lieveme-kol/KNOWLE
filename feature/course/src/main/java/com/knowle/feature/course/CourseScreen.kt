@@ -327,6 +327,17 @@ fun CourseScreen(database: KnowleDatabase) {
                     }
                 }
             }
+            if (lessons.isEmpty()) {
+                item {
+                    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("В этой версии пока нет уроков", fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text("Структура курса сохранена, но учебные фрагменты ещё не созданы. Запусти создание уроков из исходных книг.", color = MaterialTheme.colorScheme.onErrorContainer)
+                            Button(onClick = { beginOutline(current) }, enabled = !busy) { Text("Создать уроки") }
+                        }
+                    }
+                }
+            }
             item {
                 Text("Разделы курса", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
