@@ -256,7 +256,6 @@ fun CourseScreen(database: KnowleDatabase) {
                                     }
                                 }
                             ) { Text("Вернуть") }
-                            }
                         }
                     }
                 }
