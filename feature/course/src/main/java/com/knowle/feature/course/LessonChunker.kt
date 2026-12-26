@@ -10,8 +10,10 @@ internal object LessonChunker {
         while (start < text.length) {
             var end = (start + maxChars).coerceAtMost(text.length)
             if (end < text.length) {
-                val paragraph = text.lastIndexOf("\n\n", end)
-                val sentence = text.lastIndexOf(". ", end)
+                // fromIndex is inclusive; stop before a delimiter that would cross the
+                // maximum boundary, otherwise a chunk could exceed maxChars by one or two.
+                val paragraph = text.lastIndexOf("\n\n", end - 2)
+                val sentence = text.lastIndexOf(". ", end - 1)
                 val boundary = maxOf(
                     paragraph.takeIf { it > start + maxChars / 2 } ?: -1,
                     sentence.takeIf { it > start + maxChars / 2 } ?: -1
