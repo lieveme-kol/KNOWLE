@@ -39,17 +39,18 @@ class CourseCreationService(private val database: KnowleDatabase) {
             val file = File(extracted.filePath)
             require(file.isFile && file.length() > 0L) { "Не найден текст книги «${book.title}»" }
             require(file.length() <= MAX_SOURCE_BYTES) { "Книга «${book.title}» слишком велика для обработки" }
+            val sourceLength = file.readText(Charsets.UTF_8).length.toLong()
             val chapters = database.libraryDao().getChapters(bookId)
             // Parent sections may cover the same source range as their children. Use leaf chapters
             // to prevent duplicate lesson content while preserving the source order.
             val parentIds = chapters.mapNotNull { it.parentId }.toSet()
             val leaves = chapters.filter { it.id !in parentIds }.ifEmpty { chapters }
             if (leaves.isEmpty()) {
-                result += CourseOutlineItem(bookId, book.title, null, book.title, 0L, file.length(), true)
+                result += CourseOutlineItem(bookId, book.title, null, book.title, 0L, sourceLength, true)
             } else {
                 leaves.sortedBy { it.position }.forEachIndexed { index, chapter ->
-                    val start = chapter.startOffset.coerceIn(0L, file.length())
-                    val end = chapter.endOffset.coerceIn(start, file.length())
+                    val start = chapter.startOffset.coerceIn(0L, sourceLength)
+                    val end = chapter.endOffset.coerceIn(start, sourceLength)
                     if (end > start) {
                         result += CourseOutlineItem(
                             bookId, book.title, chapter.id,
@@ -133,8 +134,12 @@ class CourseCreationService(private val database: KnowleDatabase) {
                 ?: throw IllegalArgumentException("Исходная книга больше не найдена")
             val file = database.libraryDao().getBookFiles(it.bookId).firstOrNull { f -> f.fileType == "EXTRACTED_TEXT" }
                 ?: throw IllegalStateException("Для книги «${book.title}» нет извлечённого текста")
-            require(File(file.filePath).isFile && it.endOffset <= File(file.filePath).length()) {
+            val sourceFile = File(file.filePath)
+            require(sourceFile.isFile && sourceFile.length() <= MAX_SOURCE_BYTES) {
                 "Исходный текст книги «${book.title}» изменился или недоступен. Обнови структуру курса."
+            }
+            require(it.endOffset <= sourceFile.readText(Charsets.UTF_8).length.toLong()) {
+                "Диапазон темы «${it.title}» больше исходного текста. Обнови структуру курса."
             }
         }
         return selected
