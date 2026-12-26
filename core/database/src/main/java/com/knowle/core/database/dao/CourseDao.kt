@@ -72,12 +72,14 @@ interface CourseDao {
         version: CourseVersionEntity,
         topics: List<CourseTopicEntity>,
         lessons: List<CourseLessonEntity>,
+        sources: List<CourseSourceEntity>,
         updatedAt: Long
     ) {
         deactivateVersions(courseId)
         saveVersion(version)
         if (topics.isNotEmpty()) insertTopics(topics)
         if (lessons.isNotEmpty()) insertLessons(lessons)
+        if (sources.isNotEmpty()) insertSources(sources)
         activateVersion(courseId, version.id, updatedAt)
     }
 
