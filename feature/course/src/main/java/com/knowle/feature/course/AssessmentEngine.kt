@@ -142,8 +142,20 @@ object AssessmentEngine {
 
     fun encodeStringList(values: List<String>): String =
         values.joinToString(prefix = "[", postfix = "]") { value ->
-            "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"")
-                .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t") + "\""
+            buildString {
+                append('"')
+                value.forEach { character ->
+                    when (character) {
+                        '"' -> append("\\\"")
+                        '\\\\' -> append("\\\\\\\\")
+                        '\\n' -> append("\\\\n")
+                        '\\r' -> append("\\\\r")
+                        '\\t' -> append("\\\\t")
+                        else -> if (character.code < 0x20) append("\\\\u%04x".format(character.code)) else append(character)
+                    }
+                }
+                append('"')
+            }
         }
 
     private fun splitSentences(text: String): List<String> =
