@@ -98,6 +98,65 @@ class CourseCreationServiceTest {
         assertEquals("Первоначальный курс", restored.title)
         assertTrue(restoredVersions.single { it.id == firstVersion }.isActive)
         assertFalse(restoredVersions.single { it.id == secondVersion }.isActive)
+
+        val thirdVersion = service.regenerateCourse(courseId, "Третья версия", edited)
+        val allVersions = database.courseDao().getVersions(courseId)
+        assertEquals(3, allVersions.size)
+        assertEquals(3, allVersions.maxOf { it.versionNumber })
+        assertEquals(thirdVersion, database.courseDao().getCourse(courseId)!!.activeVersionId)
+    }
+
+    @Test
+    fun createsChunksWithinTheProductionLessonLimitWithoutLosingText() = runBlocking {
+        val source = "x".repeat(25_001)
+        addBook("book-large", "Большая книга", source)
+        val service = CourseCreationService(database)
+        val courseId = service.createCourse("Большой курс", listOf("book-large"))
+        val versionId = database.courseDao().getCourse(courseId)!!.activeVersionId!!
+        val lessons = database.courseDao().getLessons(versionId)
+
+        assertTrue(lessons.size > 1)
+        assertTrue(lessons.all { it.content.length <= 12_000 })
+        assertEquals(source, lessons.joinToString("") { it.content })
+        assertEquals(0L, lessons.first().sourceStartOffset)
+        assertEquals(source.length.toLong(), lessons.last().sourceEndOffset)
+        lessons.zipWithNext().forEach { (left, right) ->
+            assertEquals(left.sourceEndOffset, right.sourceStartOffset)
+        }
+    }
+
+    @Test
+    fun regenerationCannotIntroduceAnUnregisteredSourceBook() = runBlocking {
+        addBook("book-a", "Первая книга", "Первый материал.")
+        addBook("book-b", "Вторая книга", "Второй материал.")
+        val service = CourseCreationService(database)
+        val firstOutline = service.proposeOutline(listOf("book-a"))
+        val secondOutline = service.proposeOutline(listOf("book-b"))
+        val courseId = service.createCourseFromOutline("Курс", firstOutline)
+        val activeVersion = database.courseDao().getCourse(courseId)!!.activeVersionId
+
+        val error = runCatching {
+            service.regenerateCourse(courseId, "Подмена источника", secondOutline)
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertEquals(activeVersion, database.courseDao().getCourse(courseId)!!.activeVersionId)
+        assertEquals(1, database.courseDao().getVersions(courseId).size)
+    }
+
+    @Test
+    fun rejectsSourceDeletedAfterOutlineWasPrepared() = runBlocking {
+        addBook("book-a", "Книга", "Материал.")
+        val service = CourseCreationService(database)
+        val outline = service.proposeOutline(listOf("book-a"))
+        sourceFiles.single().delete()
+
+        val error = runCatching {
+            service.createCourseFromOutline("Курс", outline)
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(database.courseDao().getAllCoursesOnce().isEmpty())
     }
 
     @Test
