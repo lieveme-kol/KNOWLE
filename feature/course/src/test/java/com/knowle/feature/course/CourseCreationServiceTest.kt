@@ -1,0 +1,137 @@
+package com.knowle.feature.course
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.knowle.core.database.KnowleDatabase
+import com.knowle.core.database.entity.BookChapterEntity
+import com.knowle.core.database.entity.BookEntity
+import com.knowle.core.database.entity.BookFileEntity
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+class CourseCreationServiceTest {
+    private lateinit var database: KnowleDatabase
+    private val sourceFiles = mutableListOf<File>()
+
+    @Before
+    fun setUp() {
+        database = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext<Context>(),
+            KnowleDatabase::class.java
+        ).allowMainThreadQueries().build()
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+        sourceFiles.forEach { it.delete() }
+    }
+
+    @Test
+    fun createsCourseFromMultipleBooksWithExactSourceRanges() = runBlocking {
+        addBook("book-a", "Первая книга", "Первый раздел текста.")
+        addBook("book-b", "Вторая книга", "Второй раздел текста.")
+
+        val service = CourseCreationService(database)
+        val outline = service.proposeOutline(listOf("book-a", "book-b"))
+        assertEquals(2, outline.size)
+        assertEquals(0L, outline.first().startOffset)
+        assertEquals("Первый раздел текста.", sourceFiles[0].readText())
+
+        val courseId = service.createCourseFromOutline("Общий курс", outline)
+        val course = database.courseDao().getCourse(courseId)
+        assertNotNull(course)
+        val sources = database.courseDao().getSources(courseId)
+        assertEquals(setOf("book-a", "book-b"), sources.map { it.bookId }.toSet())
+
+        val versionId = course!!.activeVersionId!!
+        val lessons = database.courseDao().getLessons(versionId)
+        assertEquals(2, lessons.size)
+        assertEquals("Первый раздел текста.", lessons[0].content)
+        assertEquals(0L, lessons[0].sourceStartOffset)
+        assertEquals(lessons[0].content.length.toLong(), lessons[0].sourceEndOffset)
+        assertEquals("Второй раздел текста.", lessons[1].content)
+    }
+
+    @Test
+    fun regenerationKeepsPreviousVersionAndActivatesNewVersion() = runBlocking {
+        addBook("book-a", "Книга", "Текст первой темы.\nТекст второй темы.")
+        val service = CourseCreationService(database)
+        val originalOutline = service.proposeOutline(listOf("book-a"))
+        val courseId = service.createCourseFromOutline("Первоначальный курс", originalOutline)
+        val firstCourse = database.courseDao().getCourse(courseId)!!
+        val firstVersion = firstCourse.activeVersionId!!
+        val firstLessons = database.courseDao().getLessons(firstVersion)
+
+        val edited = originalOutline.mapIndexed { index, item ->
+            item.copy(title = if (index == 0) "Переименованная тема" else item.title)
+        }
+        val secondVersion = service.regenerateCourse(courseId, "Обновлённый курс", edited)
+
+        val updatedCourse = database.courseDao().getCourse(courseId)!!
+        val versions = database.courseDao().getVersions(courseId)
+        assertNotEquals(firstVersion, secondVersion)
+        assertEquals(secondVersion, updatedCourse.activeVersionId)
+        assertEquals("Обновлённый курс", updatedCourse.title)
+        assertEquals(2, versions.size)
+        assertTrue(versions.single { it.id == secondVersion }.isActive)
+        assertFalse(versions.single { it.id == firstVersion }.isActive)
+        assertEquals(firstLessons, database.courseDao().getLessons(firstVersion))
+        assertEquals("Переименованная тема", database.courseDao().getTopics(secondVersion).first().title)
+    }
+
+    @Test
+    fun rejectsOutlineWithoutSelectedTopics() = runBlocking {
+        addBook("book-a", "Книга", "Материал.")
+        val service = CourseCreationService(database)
+        val outline = service.proposeOutline(listOf("book-a")).map { it.copy(selected = false) }
+        val error = runCatching { service.createCourseFromOutline("Пустой курс", outline) }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+        assertTrue(database.courseDao().observeCoursesForTest().isEmpty())
+    }
+
+    private suspend fun addBook(id: String, title: String, text: String) {
+        val file = File.createTempFile("knowle-course-", ".txt")
+        file.writeText(text, Charsets.UTF_8)
+        sourceFiles += file
+        database.libraryDao().insertBook(
+            BookEntity(
+                id = id, title = title, author = null, format = "FB2",
+                language = "ru", description = null, importedAt = 1L,
+                status = "IMPORTED", originalFileId = null
+            )
+        )
+        database.libraryDao().upsertBookFile(
+            BookFileEntity(
+                id = "extracted-$id", bookId = id, filePath = file.absolutePath,
+                fileSize = file.length(), checksum = "checksum-$id",
+                fileType = "EXTRACTED_TEXT", createdAt = 1L
+            )
+        )
+        database.libraryDao().insertChapters(
+            listOf(
+                BookChapterEntity(
+                    id = "chapter-$id", bookId = id, parentId = null,
+                    title = "Раздел $title", position = 0,
+                    startOffset = 0L, endOffset = text.length.toLong(),
+                    processingStatus = "READY"
+                )
+            )
+        )
+    }
+
+    private suspend fun com.knowle.core.database.dao.CourseDao.observeCoursesForTest() =
+        getAllCoursesForTest()
+}
