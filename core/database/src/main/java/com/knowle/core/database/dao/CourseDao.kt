@@ -50,7 +50,7 @@ interface CourseDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertLessons(lessons: List<CourseLessonEntity>)
 
-    @Query("UPDATE courses SET activeVersionId = :versionId, updatedAt = :updatedAt WHERE id = :courseId")
+    @Query("UPDATE courses SET activeVersionId = :versionId, title = (SELECT title FROM course_versions WHERE id = :versionId), updatedAt = :updatedAt WHERE id = :courseId")
     suspend fun activateVersion(courseId: String, versionId: String, updatedAt: Long)
 
     @Transaction
