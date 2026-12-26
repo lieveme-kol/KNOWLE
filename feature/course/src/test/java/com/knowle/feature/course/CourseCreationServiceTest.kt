@@ -99,7 +99,7 @@ class CourseCreationServiceTest {
         val outline = service.proposeOutline(listOf("book-a")).map { it.copy(selected = false) }
         val error = runCatching { service.createCourseFromOutline("Пустой курс", outline) }.exceptionOrNull()
         assertTrue(error is IllegalArgumentException)
-        assertTrue(database.courseDao().observeCoursesForTest().isEmpty())
+        assertTrue(database.courseDao().getAllCoursesOnce().isEmpty())
     }
 
     private suspend fun addBook(id: String, title: String, text: String) {
@@ -132,6 +132,4 @@ class CourseCreationServiceTest {
         )
     }
 
-    private suspend fun com.knowle.core.database.dao.CourseDao.observeCoursesForTest() =
-        getAllCoursesForTest()
 }
