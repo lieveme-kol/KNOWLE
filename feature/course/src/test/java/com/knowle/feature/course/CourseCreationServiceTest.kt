@@ -166,8 +166,8 @@ class CourseCreationServiceTest {
         val json = database.courseDao().getVersions(courseId).single().structureJson
 
         assertEquals(unsafeTitle, course.title)
-        assertTrue(json.contains("\\\\u0001"))
-        assertTrue(json.contains("\\\\n"))
+        assertTrue(json.contains("\\u0001"))
+        assertTrue(json.contains("\\n"))
         assertTrue(json.contains("\\\\\""))
         assertFalse(json.any { it.code in 0..31 })
     }
