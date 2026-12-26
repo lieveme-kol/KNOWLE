@@ -35,6 +35,9 @@ interface CourseDao {
     @Query("SELECT * FROM course_topics WHERE versionId = :versionId ORDER BY position")
     suspend fun getTopics(versionId: String): List<CourseTopicEntity>
 
+    @Query("SELECT * FROM course_sources WHERE courseId = :courseId ORDER BY addedAt")
+    suspend fun getSources(courseId: String): List<CourseSourceEntity>
+
     @Query("SELECT * FROM course_lessons WHERE versionId = :versionId ORDER BY position")
     suspend fun getLessons(versionId: String): List<CourseLessonEntity>
 
@@ -49,6 +52,24 @@ interface CourseDao {
 
     @Query("UPDATE courses SET activeVersionId = :versionId, updatedAt = :updatedAt WHERE id = :courseId")
     suspend fun activateVersion(courseId: String, versionId: String, updatedAt: Long)
+
+    @Transaction
+    suspend fun insertNextVersion(
+        courseId: String,
+        version: CourseVersionEntity,
+        topics: List<CourseTopicEntity>,
+        lessons: List<CourseLessonEntity>,
+        updatedAt: Long
+    ) {
+        deactivateVersions(courseId)
+        saveVersion(version)
+        if (topics.isNotEmpty()) insertTopics(topics)
+        if (lessons.isNotEmpty()) insertLessons(lessons)
+        activateVersion(courseId, version.id, updatedAt)
+    }
+
+    @Query("UPDATE course_versions SET isActive = 0 WHERE courseId = :courseId")
+    suspend fun deactivateVersions(courseId: String)
 
     @Query("SELECT * FROM courses ORDER BY updatedAt DESC")
     fun observeCourses(): Flow<List<CourseEntity>>
