@@ -236,6 +236,20 @@ fun AssessmentScreen(database: KnowleDatabase) {
                 }
             }
             item {
+                val weakLessons = lessons.filter { lesson ->
+                    val lessonAttempts = attempts.filter { it.lessonId == lesson.id }
+                    lessonAttempts.isNotEmpty() && lessonAttempts.map { it.scorePercent }.average() < 70.0
+                }
+                if (weakLessons.isNotEmpty()) {
+                    Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Нужно повторить", fontWeight = FontWeight.SemiBold)
+                            weakLessons.forEach { weak ->
+                                TextButton(onClick = { start(AssessmentKind.LESSON, weak) }, enabled = !busy) { Text("Повторить: " + weak.title) }
+                            }
+                        }
+                    }
+                }
                 Text("История результатов", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 if (attempts.isEmpty()) Text("Пока нет попыток. Первая проверка появится здесь.")
             }
