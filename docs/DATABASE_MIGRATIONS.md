@@ -3,11 +3,11 @@
 ## Current baseline
 
 - Database: `KnowleDatabase`
-- Current Room version: `2`
+- Current Room version: `3`
 - Export: enabled with KSP `room.schemaLocation` set to `core/database/schemas`.
 - Destructive migrations are not permitted for user learning data.
 
-Version 1 is the original installed baseline. Version 2 adds normalized course sources, topics and lessons through `MIGRATION_1_2`. The exported JSON schemas for every supported database version must be committed under `core/database/schemas`; CI artifacts are a backup for review, not a substitute for version-controlled schemas.
+Version 1 is the original installed baseline. Version 2 adds normalized course sources, topics and lessons through `MIGRATION_1_2`. Version 3 adds persistent assessment attempts and per-question answers through `MIGRATION_2_3`, preserving all existing learning data. The exported JSON schemas for every supported database version must be committed under `core/database/schemas`; CI artifacts are a backup for review, not a substitute for version-controlled schemas.
 
 ## Rules for every schema change
 
@@ -28,4 +28,4 @@ Version 1 is the original installed baseline. Version 2 adds normalized course s
 
 ## Current limitations
 
-The current database contains library, import-job, versioned course, topic and lesson tables. Questions, attempts, exams, review scheduling, mastery, knowledge graph, AI history, planning, backups and extended settings remain later increments. Add them only with deliberate schema versioning, explicit migrations and preservation tests.
+The current database contains library, import-job, versioned course, topic and lesson tables plus assessment attempts and per-question answers. Review scheduling, knowledge graph, AI history, planning, backups and extended settings remain later increments. Add them only with deliberate schema versioning, explicit migrations and preservation tests.

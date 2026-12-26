@@ -29,6 +29,7 @@ import com.knowle.feature.importing.ImportResult
 import com.knowle.feature.importing.PdfImportService
 import com.knowle.feature.reader.ReaderScreen
 import com.knowle.feature.course.CourseScreen
+import com.knowle.feature.course.AssessmentScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,6 +39,7 @@ private val destinations = listOf(
     Destination("home","Главная",Icons.Outlined.Home),
     Destination("library","Библиотека",Icons.Outlined.Book),
     Destination("courses","Курсы",Icons.Outlined.School),
+    Destination("assessment","Тесты",Icons.Outlined.Quiz),
     Destination("review","Повторение",Icons.Outlined.Replay),
     Destination("plan","План",Icons.Outlined.CalendarMonth),
     Destination("progress","Прогресс",Icons.Outlined.Insights)
@@ -84,6 +86,7 @@ fun KnowleApp(onPaletteChange: () -> Unit) {
             composable("settings") { SettingsScreen(onPaletteChange = onPaletteChange) }
             composable("library") { LibraryRoute(onReadBook = { id -> nav.navigate("reader/$id") }) }
             composable("courses") { CourseScreen(database = (LocalContext.current.applicationContext as KnowleApplication).database) }
+            composable("assessment") { AssessmentScreen(database = (LocalContext.current.applicationContext as KnowleApplication).database) }
             composable("reader/{bookId}", arguments = listOf(navArgument("bookId") { type = NavType.StringType })) { backStack ->
                 ReaderScreen(bookId = backStack.arguments?.getString("bookId").orEmpty(), database = (LocalContext.current.applicationContext as KnowleApplication).database, onBack = { nav.popBackStack() })
             }

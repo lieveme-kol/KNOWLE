@@ -7,6 +7,9 @@ import com.knowle.core.database.entity.BookEntity
 import com.knowle.core.database.entity.BookFileEntity
 import com.knowle.core.database.entity.BookChapterEntity
 import com.knowle.core.database.entity.ImportJobEntity
+import com.knowle.core.database.entity.CourseEntity
+import com.knowle.core.database.entity.AssessmentAttemptEntity
+import com.knowle.core.database.entity.AssessmentAnswerEntity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -91,6 +94,24 @@ class KnowleDatabaseTest {
         assertEquals(0, database.libraryDao().getBookFiles("book-delete").size)
         assertEquals(0, database.libraryDao().getChapters("book-delete").size)
         assertEquals(null, database.libraryDao().getLatestImportJob("book-delete"))
+    }
+
+    @Test
+    fun assessmentAttemptAndAnswersPersistTogether() = runBlocking {
+        database.courseDao().insertCourse(
+            CourseEntity("course-assessment", null, "Тестовый курс", null, "BASIC", "ACTIVE", 1L, 1L, null)
+        )
+        val attempt = AssessmentAttemptEntity(
+            "attempt-1", "course-assessment", "lesson-1", "LESSON", 1,
+            2, 1, 70, 50, 1000L, 30L
+        )
+        val answers = listOf(
+            AssessmentAnswerEntity("answer-1", "attempt-1", "lesson-1", "CHOICE", "Вопрос?", "[]", "Ответ", "Пояснение", "[]", "Ответ", true, 100, 0),
+            AssessmentAnswerEntity("answer-2", "attempt-1", "lesson-1", "EXPLAIN", "Объясни?", "[]", "Смысл", "Неполно", "[]", "Текст", false, 40, 1)
+        )
+        database.assessmentDao().saveAttempt(attempt, answers)
+        assertEquals(1, database.assessmentDao().getAttempts("course-assessment").size)
+        assertEquals(2, database.assessmentDao().getAnswers("attempt-1").size)
     }
 
     @Test

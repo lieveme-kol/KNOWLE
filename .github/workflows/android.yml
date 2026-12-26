@@ -124,17 +124,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          SCHEMA_FILE="core/database/schemas/com.knowle.core.database.KnowleDatabase/2.json"
+          SCHEMA_FILE="core/database/schemas/com.knowle.core.database.KnowleDatabase/3.json"
           if [ ! -s "$SCHEMA_FILE" ]; then
-            echo "::error::Room schema version 2 export is missing. Check the KSP room.schemaLocation configuration."
+            echo "::error::Room schema version 3 export is missing. Check the KSP room.schemaLocation configuration."
             find core/database/schemas -type f -name '*.json' -print || true
             exit 1
           fi
           if ! grep -Eq '"version"[[:space:]]*:[[:space:]]*2' "$SCHEMA_FILE"; then
-            echo "::error::The exported Room schema is not version 2."
+            echo "::error::The exported Room schema is not version 3."
             exit 1
           fi
-          echo "Verified Room schema version 2: $SCHEMA_FILE"
+          echo "Verified Room schema version 3: $SCHEMA_FILE"
 
       - name: Upload Room schemas
         if: always()
