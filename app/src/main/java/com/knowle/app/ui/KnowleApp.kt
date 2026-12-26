@@ -164,6 +164,7 @@ private fun LibraryRoute(onReadBook: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val books by app.database.libraryDao().observeBooks().collectAsState(initial = emptyList())
     var status by rememberSaveable { mutableStateOf("Поддерживаются PDF, FB2 и FB2.ZIP. Книги хранятся на устройстве.") }
+    var pendingDelete by remember { mutableStateOf<BookEntity?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             scope.launch {
@@ -187,6 +188,36 @@ private fun LibraryRoute(onReadBook: (String) -> Unit) {
                 }
             }
         }
+    }
+
+    pendingDelete?.let { book ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Удалить книгу?") },
+            text = { Text("«${book.title}» будет удалена из библиотеки вместе с оригинальным файлом. Книги, используемые в курсах, пока удалить нельзя: это защитит учебные материалы от повреждения.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    scope.launch {
+                        status = "Удаляем книгу…"
+                        try {
+                            val deleted = withContext(Dispatchers.IO) {
+                                app.database.libraryDao().deleteBookIfUnreferenced(book.id)
+                            }
+                            if (deleted) {
+                                withContext(Dispatchers.IO) { app.fileStorage.bookDirectory(book.id).deleteRecursively() }
+                                status = "Книга «${book.title}» удалена."
+                            } else {
+                                status = "Книгу «${book.title}» нельзя удалить: она используется в одном или нескольких курсах. Сначала убери её из курсов."
+                            }
+                        } catch (error: Exception) {
+                            status = error.message ?: "Не удалось удалить книгу."
+                        }
+                    }
+                }) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Отмена") } }
+        )
     }
 
     LazyColumn(
@@ -231,14 +262,14 @@ private fun LibraryRoute(onReadBook: (String) -> Unit) {
                 Text("Импортированные книги · ${books.size}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             items(books.size) { index ->
-                BookListItem(books[index], onRead = { onReadBook(books[index].id) })
+                BookListItem(books[index], onRead = { onReadBook(books[index].id) }, onDelete = { pendingDelete = books[index] })
             }
         }
     }
 }
 
 @Composable
-private fun BookListItem(book: BookEntity, onRead: () -> Unit) {
+private fun BookListItem(book: BookEntity, onRead: () -> Unit, onDelete: () -> Unit) {
     Card(shape = RoundedCornerShape(18.dp)) {
         Row(
             Modifier.fillMaxWidth().padding(16.dp),
@@ -256,10 +287,15 @@ private fun BookListItem(book: BookEntity, onRead: () -> Unit) {
                 Text(book.author ?: "Автор не указан", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(book.format + if (book.language != null) " · ${book.language}" else "", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(6.dp))
-                FilledTonalButton(onClick = onRead, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
-                    Icon(Icons.Outlined.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Читать оригинал")
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = onRead, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                        Icon(Icons.Outlined.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Читать оригинал")
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Удалить книгу", tint = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         }
