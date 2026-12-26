@@ -253,7 +253,9 @@ fun CourseScreen(database: KnowleDatabase) {
                                         database.courseDao().restoreVersion(current.id, version.id, System.currentTimeMillis())
                                     }
                                     openedCourse = database.courseDao().getCourse(current.id)
-                                }) { Text("Вернуть") }
+                                    }
+                                }
+                            ) { Text("Вернуть") }
                             }
                         }
                     }
