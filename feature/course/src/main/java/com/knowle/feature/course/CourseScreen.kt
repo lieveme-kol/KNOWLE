@@ -14,17 +14,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -39,6 +42,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.knowle.core.database.KnowleDatabase
 import com.knowle.core.database.entity.CourseEntity
+import com.knowle.core.database.entity.CourseLessonEntity
+import com.knowle.core.database.entity.CourseTopicEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,13 +58,153 @@ fun CourseScreen(database: KnowleDatabase) {
     var message by remember { mutableStateOf("Выбери книги, из которых нужно собрать курс.") }
     var busy by remember { mutableStateOf(false) }
     var openedCourse by remember { mutableStateOf<CourseEntity?>(null) }
+    var editingCourse by remember { mutableStateOf<CourseEntity?>(null) }
+    var outline by remember { mutableStateOf<List<CourseOutlineItem>?>(null) }
+
+    fun beginOutline(course: CourseEntity? = null) {
+        scope.launch {
+            busy = true
+            message = "Анализируем главы и исходные материалы…"
+            try {
+                val proposed = withContext(Dispatchers.IO) {
+                    val service = CourseCreationService(database)
+                    if (course == null) {
+                        service.proposeOutline(selectedBooks.toList())
+                    } else {
+                        val versionId = course.activeVersionId
+                            ?: throw IllegalStateException("У курса нет активной версии")
+                        val topics = database.courseDao().getTopics(versionId)
+                        val lessons = database.courseDao().getLessons(versionId)
+                        topics.mapNotNull { topic ->
+                            val topicLessons = lessons.filter { it.topicId == topic.id }
+                            val first = topicLessons.minByOrNull { it.sourceStartOffset } ?: return@mapNotNull null
+                            val last = topicLessons.maxByOrNull { it.sourceEndOffset } ?: first
+                            val book = database.libraryDao().getBook(first.sourceBookId)
+                                ?: return@mapNotNull null
+                            CourseOutlineItem(
+                                bookId = first.sourceBookId,
+                                bookTitle = book.title,
+                                chapterId = first.sourceChapterId,
+                                title = topic.title,
+                                startOffset = first.sourceStartOffset,
+                                endOffset = last.sourceEndOffset,
+                                selected = true
+                            )
+                        }
+                    }
+                }
+                require(proposed.isNotEmpty()) { "Не удалось получить темы. Проверь исходные книги." }
+                outline = proposed
+                editingCourse = course
+                title = course?.title ?: title.ifBlank { "Новый курс" }
+                openedCourse = null
+                message = "Проверь темы, измени названия и порядок, затем подтверди структуру."
+            } catch (error: Exception) {
+                message = error.message ?: "Не удалось подготовить структуру"
+            } finally { busy = false }
+        }
+    }
+
+    val draft = outline
+    if (draft != null) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                TextButton(onClick = { outline = null; editingCourse = null }) { Text("← Назад") }
+                Text("Структура курса", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("До сохранения можно переименовать, исключить и переставить темы. Уроки создаются только после подтверждения.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = title, onValueChange = { title = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Название курса") }, singleLine = true
+                )
+                Text("Темы · ${draft.count { it.selected }} из ${draft.size}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
+            items(draft.size, key = { index -> "${draft[index].bookId}:${draft[index].chapterId ?: draft[index].startOffset}" }) { index ->
+                val item = draft[index]
+                Card(shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = item.selected,
+                                onCheckedChange = { checked -> outline = draft.toMutableList().also { it[index] = item.copy(selected = checked) } }
+                            )
+                            OutlinedTextField(
+                                value = item.title,
+                                onValueChange = { value -> outline = draft.toMutableList().also { it[index] = item.copy(title = value) } },
+                                modifier = Modifier.weight(1f),
+                                label = { Text("Название темы") },
+                                singleLine = true
+                            )
+                            Column {
+                                IconButton(onClick = {
+                                    if (index > 0) outline = draft.toMutableList().also { list ->
+                                        val previous = list[index - 1]; list[index - 1] = list[index]; list[index] = previous
+                                    }
+                                }, enabled = index > 0) { Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "Переместить выше") }
+                                IconButton(onClick = {
+                                    if (index < draft.lastIndex) outline = draft.toMutableList().also { list ->
+                                        val next = list[index + 1]; list[index + 1] = list[index]; list[index] = next
+                                    }
+                                }, enabled = index < draft.lastIndex) { Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Переместить ниже") }
+                            }
+                        }
+                        Text(item.bookTitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            item {
+                Button(
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            message = "Сохраняем новую версию курса…"
+                            try {
+                                val service = CourseCreationService(database)
+                                val result = withContext(Dispatchers.IO) {
+                                    val target = editingCourse
+                                    if (target == null) service.createCourseFromOutline(title, draft)
+                                    else {
+                                        service.regenerateCourse(target.id, title, draft)
+                                        target.id
+                                    }
+                                }
+                                openedCourse = database.courseDao().getCourse(result)
+                                outline = null
+                                editingCourse = null
+                                selectedBooks.clear()
+                                message = "Курс сохранён"
+                            } catch (error: Exception) {
+                                message = error.message ?: "Не удалось сохранить курс"
+                            } finally { busy = false }
+                        }
+                    },
+                    enabled = !busy && title.isNotBlank() && draft.any { it.selected && it.title.isNotBlank() },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (busy) CircularProgressIndicator()
+                    else Text(if (editingCourse == null) "Подтвердить и создать уроки" else "Сохранить новую версию")
+                }
+                Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        return
+    }
 
     val current = openedCourse
     if (current != null) {
         val versionId = current.activeVersionId
-        val lessons by androidx.compose.runtime.produceState(initialValue = emptyList<com.knowle.core.database.entity.CourseLessonEntity>(), key1 = current.id, key2 = versionId) {
+        val lessons by androidx.compose.runtime.produceState(
+            initialValue = emptyList<CourseLessonEntity>(), key1 = current.id, key2 = versionId
+        ) {
             value = if (versionId == null) emptyList() else database.courseDao().getLessons(versionId)
         }
+        val versions by androidx.compose.runtime.produceState(
+            initialValue = emptyList<com.knowle.core.database.entity.CourseVersionEntity>(), key1 = current.id
+        ) { value = database.courseDao().getVersions(current.id) }
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
@@ -68,9 +213,13 @@ fun CourseScreen(database: KnowleDatabase) {
             item {
                 TextButton(onClick = { openedCourse = null }) { Text("← Все курсы") }
                 Text(current.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("${lessons.size} уроков · офлайн-курс", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("${lessons.size} уроков · версия ${versions.firstOrNull { it.isActive }?.versionNumber ?: 1}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = { beginOutline(current) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    Text("Редактировать структуру / создать версию")
+                }
+                Text("Старая версия остаётся сохранённой после создания новой.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            items(lessons) { lesson ->
+            items(lessons, key = { it.id }) { lesson ->
                 Card(shape = RoundedCornerShape(18.dp)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(lesson.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -90,19 +239,16 @@ fun CourseScreen(database: KnowleDatabase) {
     ) {
         item {
             Text("Учебные курсы", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("Собирай учебный курс из одной или нескольких книг. KNOWLE пока строит его локально, без отправки материалов в облако.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Собирай курс из нескольких книг. Структуру можно проверить и изменить до создания уроков.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         item {
             Card(shape = RoundedCornerShape(20.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Создать курс", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Название курса") },
-                        placeholder = { Text("Например, Основы электротехники") },
-                        singleLine = true
+                        value = title, onValueChange = { title = it },
+                        modifier = Modifier.fillMaxWidth(), label = { Text("Название курса") },
+                        placeholder = { Text("Например, Основы электротехники") }, singleLine = true
                     )
                     Text("Исходные книги", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
                     if (books.isEmpty()) {
@@ -124,40 +270,22 @@ fun CourseScreen(database: KnowleDatabase) {
                         }
                     }
                     Button(
-                        onClick = {
-                            scope.launch {
-                                busy = true
-                                message = "Формируем структуру курса…"
-                                try {
-                                    val id = withContext(Dispatchers.IO) {
-                                        CourseCreationService(database).createCourse(title, selectedBooks.toList())
-                                    }
-                                    openedCourse = database.courseDao().getCourse(id)
-                                    title = ""
-                                    selectedBooks.clear()
-                                    message = "Курс создан"
-                                } catch (error: Exception) {
-                                    message = error.message ?: "Не удалось создать курс"
-                                } finally { busy = false }
-                            }
-                        },
-                        enabled = !busy && books.isNotEmpty() && selectedBooks.isNotEmpty() && title.isNotBlank(),
+                        onClick = { beginOutline() },
+                        enabled = !busy && selectedBooks.isNotEmpty() && title.isNotBlank(),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         if (busy) CircularProgressIndicator()
                         else {
                             Icon(Icons.Outlined.AutoStories, contentDescription = null)
                             Spacer(Modifier.height(0.dp))
-                            Text("  Создать курс и уроки")
+                            Text("  Подготовить структуру")
                         }
                     }
                     Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
-        item {
-            Text("Мои курсы · ${courses.size}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-        }
+        item { Text("Мои курсы · ${courses.size}", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) }
         if (courses.isEmpty()) {
             item {
                 Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(18.dp)) {
@@ -166,7 +294,11 @@ fun CourseScreen(database: KnowleDatabase) {
             }
         } else {
             items(courses, key = { it.id }) { course ->
-                Card(onClick = { openedCourse = course }, shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors()) {
+                Card(
+                    onClick = { openedCourse = course },
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors()
+                ) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Outlined.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
