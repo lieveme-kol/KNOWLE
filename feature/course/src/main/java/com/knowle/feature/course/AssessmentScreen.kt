@@ -60,13 +60,14 @@ fun AssessmentScreen(database: KnowleDatabase) {
     var busy by remember { mutableStateOf(false) }
 
     val course = selectedCourse
-    val lessons by produceState(initialValue = emptyList<CourseLessonEntity>(), key1 = course?.id, key2 = course?.activeVersionId) {
-        value = if (course?.activeVersionId == null) emptyList() else withContext(Dispatchers.IO) {
-            database.courseDao().getLessons(course.activeVersionId)
+    val activeVersionId = course?.activeVersionId
+    val lessons by produceState(initialValue = emptyList<CourseLessonEntity>(), key1 = course?.id, key2 = activeVersionId) {
+        value = if (activeVersionId == null) emptyList() else withContext(Dispatchers.IO) {
+            database.courseDao().getLessons(activeVersionId)
         }
     }
-    val topics by produceState(initialValue = emptyList<com.knowle.core.database.entity.CourseTopicEntity>(), key1 = course?.id, key2 = course?.activeVersionId) {
-        value = if (course?.activeVersionId == null) emptyList() else withContext(Dispatchers.IO) { database.courseDao().getTopics(course.activeVersionId) }
+    val topics by produceState(initialValue = emptyList<com.knowle.core.database.entity.CourseTopicEntity>(), key1 = course?.id, key2 = activeVersionId) {
+        value = if (activeVersionId == null) emptyList() else withContext(Dispatchers.IO) { database.courseDao().getTopics(activeVersionId) }
     }
     val allAttempts by database.assessmentDao().observeAllAttempts().collectAsState(initial = emptyList())
     val attempts = allAttempts.filter { it.courseId == course?.id }
