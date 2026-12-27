@@ -13,6 +13,41 @@ import java.util.UUID
 @RunWith(RobolectricTestRunner::class)
 class CourseMigrationsTest {
     @Test
+    fun migration2To3CreatesAssessmentTablesWithoutLosingCourses() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "knowle-assessment-migration-${UUID.randomUUID()}.db"
+        val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
+            .name(name)
+            .callback(object : SupportSQLiteOpenHelper.Callback(2) {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.execSQL("CREATE TABLE courses (id TEXT NOT NULL PRIMARY KEY)")
+                    db.execSQL("INSERT INTO courses(id) VALUES ('existing-course')")
+                }
+                override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            }).build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(configuration)
+        try {
+            val db = helper.writableDatabase
+            MIGRATION_2_3.migrate(db)
+            db.query("SELECT COUNT(*) FROM courses WHERE id = 'existing-course'").use { cursor ->
+                check(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+            }
+            db.query("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('assessment_attempts','assessment_answers')").use { cursor ->
+                var count = 0
+                while (cursor.moveToNext()) count++
+                assertEquals(2, count)
+            }
+            db.query("PRAGMA foreign_key_check").use { cursor ->
+                assertEquals(false, cursor.moveToFirst())
+            }
+        } finally {
+            helper.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
     fun migrationPreservesExistingCourseAndBackfillsItsSource() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "knowle-migration-${UUID.randomUUID()}.db"

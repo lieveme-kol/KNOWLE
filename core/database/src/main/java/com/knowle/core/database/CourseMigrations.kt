@@ -75,3 +75,48 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_course_lessons_topicId_position ON course_lessons(topicId, position)")
     }
 }
+
+
+/** Adds durable quiz/exam attempts and per-question feedback without modifying existing course data. */
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS assessment_attempts (
+                id TEXT NOT NULL PRIMARY KEY,
+                courseId TEXT NOT NULL,
+                lessonId TEXT,
+                kind TEXT NOT NULL,
+                difficulty INTEGER NOT NULL,
+                questionCount INTEGER NOT NULL,
+                correctCount INTEGER NOT NULL,
+                scorePercent INTEGER NOT NULL,
+                masteryPercent INTEGER NOT NULL,
+                completedAt INTEGER NOT NULL,
+                durationSeconds INTEGER NOT NULL,
+                FOREIGN KEY(courseId) REFERENCES courses(id) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_assessment_attempts_courseId ON assessment_attempts(courseId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_assessment_attempts_completedAt ON assessment_attempts(completedAt)")
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS assessment_answers (
+                id TEXT NOT NULL PRIMARY KEY,
+                attemptId TEXT NOT NULL,
+                lessonId TEXT,
+                questionType TEXT NOT NULL,
+                prompt TEXT NOT NULL,
+                optionsJson TEXT NOT NULL,
+                expectedAnswer TEXT NOT NULL,
+                explanation TEXT NOT NULL,
+                keywordsJson TEXT NOT NULL,
+                userAnswer TEXT NOT NULL,
+                isCorrect INTEGER NOT NULL,
+                awardedPoints INTEGER NOT NULL,
+                position INTEGER NOT NULL,
+                FOREIGN KEY(attemptId) REFERENCES assessment_attempts(id) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_assessment_answers_attemptId ON assessment_answers(attemptId)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_assessment_answers_lessonId ON assessment_answers(lessonId)")
+    }
+}

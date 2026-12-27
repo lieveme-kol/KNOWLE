@@ -13,17 +13,22 @@ import com.knowle.core.database.entity.CourseSourceEntity
 import com.knowle.core.database.entity.CourseTopicEntity
 import com.knowle.core.database.entity.CourseLessonEntity
 import com.knowle.core.database.entity.ImportJobEntity
+import com.knowle.core.database.entity.AssessmentAttemptEntity
+import com.knowle.core.database.entity.AssessmentAnswerEntity
+import com.knowle.core.database.dao.AssessmentDao
 
 @Database(
     entities = [
         BookEntity::class, BookFileEntity::class, BookChapterEntity::class,
         ImportJobEntity::class, CourseEntity::class, CourseVersionEntity::class,
-        CourseSourceEntity::class, CourseTopicEntity::class, CourseLessonEntity::class
+        CourseSourceEntity::class, CourseTopicEntity::class, CourseLessonEntity::class,
+        AssessmentAttemptEntity::class, AssessmentAnswerEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class KnowleDatabase : RoomDatabase() {
     abstract fun libraryDao(): LibraryDao
     abstract fun courseDao(): CourseDao
+    abstract fun assessmentDao(): AssessmentDao
 }
