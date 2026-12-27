@@ -130,7 +130,7 @@ jobs:
             find core/database/schemas -type f -name '*.json' -print || true
             exit 1
           fi
-          if ! grep -Eq '"version"[[:space:]]*:[[:space:]]*2' "$SCHEMA_FILE"; then
+          if ! grep -Eq '"version"[[:space:]]*:[[:space:]]*3' "$SCHEMA_FILE"; then
             echo "::error::The exported Room schema is not version 3."
             exit 1
           fi
