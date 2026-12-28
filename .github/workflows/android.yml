@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, feature/sprint05-assessment-exams ]
   workflow_dispatch:
 
 permissions:
