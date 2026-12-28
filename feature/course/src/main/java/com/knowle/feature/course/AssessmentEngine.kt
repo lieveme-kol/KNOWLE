@@ -55,63 +55,119 @@ object AssessmentEngine {
         if (exam) when (difficulty.coerceIn(1, 3)) { 1 -> 8; 2 -> 10; else -> 12 }
         else when (difficulty.coerceIn(1, 3)) { 1 -> 4; 2 -> 5; else -> 6 }
 
+    /**
+     * Builds offline questions only from source lesson text. Questions are selected
+     * round-robin by lesson so early lessons cannot consume the entire exam.
+     */
     fun generate(lessons: List<CourseLessonEntity>, difficulty: Int, exam: Boolean): List<AssessmentQuestion> {
-        val ordered = lessons.filter { it.content.isNotBlank() }.sortedWith(compareBy({ it.position }, { it.title }))
+        val ordered = lessons.filter { it.content.isNotBlank() }
+            .sortedWith(compareBy({ it.position }, { it.title }))
         if (ordered.isEmpty()) return emptyList()
-        val candidates = ordered.flatMap { lesson ->
-            val sentences = splitSentences(lesson.content)
-            if (sentences.size < 2) emptyList() else {
-                val selected = sentences.sortedByDescending { meaningfulWords(it).size }.take(difficulty.coerceIn(1, 3))
-                val distractors = sentences.filterNot { it in selected }.sortedBy { stableHash(it) }
-                selected.mapNotNull { answer ->
-                    val options = (listOf(answer) + distractors.take(3)).distinct()
-                    if (options.size < 2) null else AssessmentQuestion(
-                        UUID.randomUUID().toString(), lesson.id, lesson.title, QuestionType.CHOICE,
-                        "Какое утверждение наиболее точно раскрывает материал урока «${lesson.title}»?",
-                        options.shuffledDeterministic(), answer,
-                        "Этот фрагмент взят непосредственно из материала урока. Сверь ответ с исходным текстом.",
-                        meaningfulWords(answer)
-                    )
-                } + selected.map { answer ->
-                    AssessmentQuestion(
-                        UUID.randomUUID().toString(), lesson.id, lesson.title, QuestionType.EXPLAIN,
-                        "Объясни своими словами главную мысль урока «${lesson.title}». Не копируй текст, покажи, что понял смысл.",
-                        emptyList(), answer,
-                        "Сравни свой ответ с ключевой мыслью материала. Важны смысловые понятия, а не дословное совпадение.",
-                        meaningfulWords(answer)
-                    )
-                }
+
+        val sentenceGroups = ordered.associate { lesson ->
+            lesson.id to splitSentences(lesson.content)
+        }
+        val allTerms = sentenceGroups.values.flatten().flatMap { meaningfulWords(it) }.distinct()
+        val perLesson = ordered.associate { lesson ->
+            val sentences = sentenceGroups[lesson.id].orEmpty()
+            val selected = sentences.sortedWith(
+                compareByDescending<String> { meaningfulWords(it).size }.thenBy { stableHash(it) }
+            ).take(difficulty.coerceIn(1, 3))
+            lesson.id to selected.flatMap { sentence ->
+                buildQuestions(lesson, sentence, allTerms)
             }
         }
+
         val limit = questionLimit(difficulty, exam)
-        return candidates.take(limit)
+        val result = mutableListOf<AssessmentQuestion>()
+        var index = 0
+        while (result.size < limit) {
+            var added = false
+            ordered.forEach { lesson ->
+                val next = perLesson[lesson.id].orEmpty().getOrNull(index)
+                if (next != null && result.size < limit) {
+                    result += next
+                    added = true
+                }
+            }
+            if (!added) break
+            index++
+        }
+        return result
+    }
+
+    private fun buildQuestions(
+        lesson: CourseLessonEntity,
+        sentence: String,
+        allTerms: List<String>
+    ): List<AssessmentQuestion> {
+        val keywords = meaningfulWords(sentence)
+        if (keywords.size < 5) return emptyList()
+        val answerTerm = keywords.maxByOrNull { it.length } ?: return emptyList()
+        val distractors = allTerms.asSequence()
+            .filter { it != answerTerm && normalizeToken(it) != normalizeToken(answerTerm) }
+            .distinct()
+            .sortedBy { stableHash(answerTerm + it) }
+            .take(3)
+            .toList()
+        val cloze = if (distractors.size >= 3) {
+            val masked = sentence.replace(answerTerm, "_____ ", ignoreCase = true)
+                .replace(Regex("\\s+"), " ").trim()
+            listOf(
+                AssessmentQuestion(
+                    UUID.randomUUID().toString(), lesson.id, lesson.title, QuestionType.CHOICE,
+                    "Вставь пропущенное ключевое понятие:\n$masked",
+                    (listOf(answerTerm) + distractors).sortedBy { stableHash(sentence + it) },
+                    answerTerm,
+                    "Пропуск восстановлен по исходному предложению урока.",
+                    listOf(answerTerm)
+                )
+            )
+        } else emptyList()
+
+        val explain = AssessmentQuestion(
+            UUID.randomUUID().toString(), lesson.id, lesson.title, QuestionType.EXPLAIN,
+            "Объясни своими словами, какую мысль передаёт этот фрагмент урока «${lesson.title}». Приведи связь или пример.",
+            emptyList(), sentence,
+            "Сверь объяснение с ключевыми понятиями исходного фрагмента. Важен смысл, а не дословное совпадение.",
+            keywords
+        )
+        return cloze + explain
     }
 
     fun grade(question: AssessmentQuestion, response: String): GradedAnswer {
         val answer = response.trim()
         if (question.type == QuestionType.CHOICE) {
-            val correct = answer == question.expectedAnswer
-            return GradedAnswer(question, answer, if (correct) 100 else 0, correct,
-                if (correct) "Верно. Ты узнал ключевое утверждение." else "Не совсем. Правильный фрагмент: ${question.expectedAnswer}")
+            val correct = normalizeToken(answer) == normalizeToken(question.expectedAnswer)
+            return GradedAnswer(
+                question, answer, if (correct) 100 else 0, correct,
+                if (correct) "Верно. Понятие подходит к пропуску в исходном предложении."
+                else "Не совпало. Правильное понятие: ${question.expectedAnswer}."
+            )
         }
-        val words = meaningfulWords(answer).toSet()
-        val keys = question.keywords.toSet()
-        val coverage = if (keys.isEmpty()) 0.0 else keys.count { it in words }.toDouble() / keys.size
-        val enoughText = words.size >= 3 && answer.length >= 20
+
+        val answerTerms = meaningfulWords(answer).map(::normalizeToken).toSet()
+        val keyTerms = question.keywords.map(::normalizeToken).distinct()
+        val matched = keyTerms.filter { key -> answerTerms.any { token -> token == key || token.startsWith(key) || key.startsWith(token) && token.length >= 5 } }
+        val coverage = if (keyTerms.isEmpty()) 0.0 else matched.size.toDouble() / keyTerms.size
+        val enoughText = answer.length >= 24 && answerTerms.size >= 4
         val points = if (!enoughText) 0 else when {
-            coverage >= 0.65 -> 100
-            coverage >= 0.4 -> 70
-            coverage >= 0.2 -> 40
+            coverage >= 0.60 -> 100
+            coverage >= 0.40 -> 75
+            coverage >= 0.20 -> 45
             else -> 10
         }
+        val missing = question.keywords.filter { key -> normalizeToken(key) !in matched }
+            .take(4)
         val feedback = when {
-            !enoughText -> "Ответ слишком короткий. Добавь объяснение своими словами и основные понятия."
-            points >= 100 -> "Хорошо объяснил основную мысль. Попробуй привести собственный пример."
-            points >= 70 -> "Основной смысл уловлен. Уточни ещё несколько важных понятий."
-            points >= 40 -> "Есть часть правильной идеи, но объяснение пока неполное. Перечитай материал."
-            else -> "Пока не удалось распознать ключевые идеи. Вернись к уроку и попробуй ещё раз."
+            !enoughText -> "Ответ слишком короткий для оценки. Раскрой мысль несколькими предложениями."
+            points >= 100 -> "Основные понятия распознаны. Хорошо: ты раскрыл содержание фрагмента."
+            points >= 75 -> "Большая часть ключевых понятий есть. Проверь, не упустил ли важную связь."
+            points >= 45 -> "Поймана часть идеи, но объяснение неполное."
+            else -> "Ключевые понятия почти не встретились. Вернись к фрагменту и объясни его заново."
         }
-        return GradedAnswer(question, answer, points, points >= 70, feedback)
+        val detail = if (missing.isEmpty()) "" else " Стоит раскрыть: ${missing.joinToString(", ")}."
+        return GradedAnswer(question, answer, points, points >= 70, feedback + detail)
     }
 
     fun result(questions: List<AssessmentQuestion>, responses: Map<String, String>, difficulty: Int): AssessmentResult {
@@ -165,15 +221,25 @@ object AssessmentEngine {
     private fun meaningfulWords(text: String): List<String> =
         wordRegex.findAll(text.lowercase()).map { it.value }.filter { it !in STOP_WORDS }.distinct().toList()
 
-    private fun stableHash(value: String): Long = value.fold(1125899906842597L) { acc, c -> acc * 31 + c.code }
+    private fun normalizeToken(token: String): String {
+        var value = token.lowercase().replace('ё', 'е')
+        val suffixes = listOf(
+            "иями","ями","ами","ого","ему","ому","ыми","ими","ая","яя","ое","ее","ые","ие",
+            "ой","ей","ом","ем","ам","ям","ах","ях","ов","ев","ы","и","а","я","у","ю","е"
+        )
+        val suffix = suffixes.firstOrNull { value.endsWith(it) && value.length - it.length >= 4 }
+        if (suffix != null) value = value.dropLast(suffix.length)
+        return value
+    }
 
-    private fun List<String>.shuffledDeterministic(): List<String> =
-        sortedBy { stableHash(it) }
+    private fun stableHash(value: String): Long = value.fold(1125899906842597L) { acc, c -> acc * 31 + c.code }
 
     private val STOP_WORDS = setOf(
         "который","которая","которые","которое","этого","этому","этими","этот","эта","эти","это",
         "если","когда","также","может","можно","будет","быть","были","было","есть","при","для",
-        "или","что","как","его","её","они","она","оно","него","него","него","свой","свои","своего",
-        "между","через","после","перед","над","под","все","всех","один","одна","одно","одни"
+        "или","что","как","его","ее","они","она","оно","него","свой","свои","своего",
+        "между","через","после","перед","над","под","все","всех","один","одна","одно","одни",
+        "процесс","представляет","является","используют","использует","образования","необходимые","внутри",
+        "питательные","соединения","котором","которых","состоит","позволяет","происходит","осуществляется"
     )
 }

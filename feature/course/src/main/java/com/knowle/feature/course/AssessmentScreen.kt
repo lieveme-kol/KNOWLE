@@ -56,6 +56,7 @@ fun AssessmentScreen(database: KnowleDatabase) {
     var assessmentKind by remember { mutableStateOf(AssessmentKind.LESSON) }
     var startedAt by remember { mutableStateOf(0L) }
     var activeDifficulty by remember { mutableStateOf(1) }
+    var activeScopeLessons by remember { mutableStateOf<List<CourseLessonEntity>>(emptyList()) }
     var message by remember { mutableStateOf("Выбери курс и начни проверку знаний.") }
     var busy by remember { mutableStateOf(false) }
 
@@ -78,19 +79,23 @@ fun AssessmentScreen(database: KnowleDatabase) {
             busy = true
             message = "Lee подбирает задания по материалу…"
             try {
-                val previous = withContext(Dispatchers.IO) {
-                    database.assessmentDao().getAttempts(current.id).map { it.scorePercent }
+                val source = selectedLessons ?: if (lesson == null) lessons else listOf(lesson)
+                val history = withContext(Dispatchers.IO) { database.assessmentDao().getAttempts(current.id) }
+                val previous = if (kind == AssessmentKind.LESSON && lesson != null) {
+                    history.filter { it.kind == AssessmentKind.LESSON.name && it.lessonId == lesson.id }.map { it.scorePercent }
+                } else {
+                    history.filter { it.kind == kind.name }.map { it.scorePercent }
                 }
                 val difficulty = AssessmentEngine.chooseDifficulty(previous)
-                val source = selectedLessons ?: if (lesson == null) lessons else listOf(lesson)
                 val generated = withContext(Dispatchers.Default) {
-                    AssessmentEngine.generate(source, difficulty, kind == AssessmentKind.EXAM)
+                    AssessmentEngine.generate(source, difficulty, kind != AssessmentKind.LESSON)
                 }
                 require(generated.isNotEmpty()) {
                     "В материале недостаточно полноценных предложений для теста. Добавь более содержательный текст в урок."
                 }
                 assessmentKind = kind
                 activeDifficulty = difficulty
+                activeScopeLessons = source
                 questions = generated
                 questionIndex = 0
                 responses.clear()
@@ -159,7 +164,10 @@ fun AssessmentScreen(database: KnowleDatabase) {
                         Text("${activeResult.scorePercent}%", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold)
                         Text("Освоение: ${activeResult.masteryPercent}% · Верно: ${activeResult.correctCount} из ${activeResult.answers.size}")
                         Text(if (activeResult.masteryPercent >= 80) "Материал усвоен хорошо. Можно двигаться дальше." else "Есть пробелы. Разбери ошибки и попробуй пересдать.")
-                        Button(onClick = { start(assessmentKind, if (assessmentKind == AssessmentKind.LESSON) lessons.firstOrNull { it.id == activeResult.questions.firstOrNull()?.lessonId } else null) }, enabled = !busy) { Text("Пересдать") }
+                        Button(onClick = {
+                            if (assessmentKind == AssessmentKind.LESSON) start(AssessmentKind.LESSON, activeScopeLessons.firstOrNull())
+                            else start(assessmentKind, selectedLessons = activeScopeLessons)
+                        }, enabled = !busy) { Text("Пересдать") }
                     }
                 }
             }
@@ -258,7 +266,11 @@ fun AssessmentScreen(database: KnowleDatabase) {
                 Card(shape = RoundedCornerShape(14.dp)) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(if (attempt.kind == "EXAM") "Экзамен" else "Тест по уроку", fontWeight = FontWeight.SemiBold)
+                            Text(when (attempt.kind) {
+                                AssessmentKind.EXAM.name -> "Итоговый экзамен"
+                                AssessmentKind.SECTION.name -> "Экзамен по разделу"
+                                else -> "Тест по уроку"
+                            }, fontWeight = FontWeight.SemiBold)
                             Text(SimpleDateFormat("dd.MM.yyyy HH:mm", Locale.getDefault()).format(Date(attempt.completedAt)), style = MaterialTheme.typography.bodySmall)
                             Text("Освоение: ${attempt.masteryPercent}% · ${attempt.questionCount} вопросов", style = MaterialTheme.typography.bodySmall)
                         }
