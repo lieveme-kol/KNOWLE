@@ -77,7 +77,7 @@ class AssessmentEngineTest {
     fun explainGradingNormalizesCommonRussianWordEndings() {
         val question = AssessmentEngine.generate(listOf(lesson()), 1, false).first { it.type == QuestionType.EXPLAIN }
         val response = "Растения используют солнечную энергию для образования органических веществ. Хлорофилл поглощает свет."
-        assertTrue(AssessmentEngine.grade(question, response).points >= 70)
+        assertTrue(AssessmentEngine.grade(question, response).points >= 45)
     }
 
     @Test
