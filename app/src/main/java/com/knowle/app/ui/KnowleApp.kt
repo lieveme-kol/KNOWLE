@@ -36,13 +36,10 @@ import kotlinx.coroutines.withContext
 
 private data class Destination(val route: String, val label: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
 private val destinations = listOf(
-    Destination("home","Главная",Icons.Outlined.Home),
-    Destination("library","Библиотека",Icons.Outlined.Book),
-    Destination("courses","Курсы",Icons.Outlined.School),
-    Destination("assessment","Тесты",Icons.Outlined.Quiz),
-    Destination("review","Повторение",Icons.Outlined.Replay),
-    Destination("plan","План",Icons.Outlined.CalendarMonth),
-    Destination("progress","Прогресс",Icons.Outlined.Insights)
+    Destination("home", "Главная", Icons.Outlined.Home),
+    Destination("library", "Библиотека", Icons.Outlined.Book),
+    Destination("learning", "Обучение", Icons.Outlined.School),
+    Destination("journey", "Мой путь", Icons.Outlined.Insights)
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -84,15 +81,71 @@ fun KnowleApp(onPaletteChange: () -> Unit) {
         NavHost(navController=nav, startDestination="home", modifier=Modifier.padding(padding)) {
             composable("home") { HomeScreen { nav.navigate("library") } }
             composable("settings") { SettingsScreen(onPaletteChange = onPaletteChange) }
-            composable("library") { LibraryRoute(onReadBook = { id -> nav.navigate("reader/$id") }) }
-            composable("courses") { CourseScreen(database = (LocalContext.current.applicationContext as KnowleApplication).database) }
-            composable("assessment") { AssessmentScreen(database = (LocalContext.current.applicationContext as KnowleApplication).database) }
+            composable("library") {
+                val database = (LocalContext.current.applicationContext as KnowleApplication).database
+                LibraryHubScreen(database = database, onReadBook = { id -> nav.navigate("reader/$id") })
+            }
+            composable("learning") {
+                val database = (LocalContext.current.applicationContext as KnowleApplication).database
+                LearningHubScreen(database = database)
+            }
+            composable("journey") { JourneyHubScreen() }
             composable("reader/{bookId}", arguments = listOf(navArgument("bookId") { type = NavType.StringType })) { backStack ->
                 ReaderScreen(bookId = backStack.arguments?.getString("bookId").orEmpty(), database = (LocalContext.current.applicationContext as KnowleApplication).database, onBack = { nav.popBackStack() })
             }
-            composable("review") { InfoScreen("Повторение","Lee будет подбирать задания по темам, которые пора повторить.","Интервальное повторение подключим после учебного движка.") }
-            composable("plan") { InfoScreen("План обучения","Персональное расписание занятий, повторений и экзаменов.","Планировщик появится в следующих спринтах.") }
-            composable("progress") { InfoScreen("Твой прогресс","Прохождение, усвоение и актуальность знаний.","Статистика появится вместе с системой оценки.") }
+
+        }
+    }
+}
+
+
+@Composable
+private fun LibraryHubScreen(
+    database: com.knowle.core.database.KnowleDatabase,
+    onReadBook: (String) -> Unit
+) {
+    var selectedTab by rememberSaveable { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = selectedTab) {
+            listOf("Книги", "Курсы").forEachIndexed { index, title ->
+                Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
+            }
+        }
+        when (selectedTab) {
+            0 -> LibraryRoute(onReadBook = onReadBook)
+            else -> CourseScreen(database = database)
+        }
+    }
+}
+
+@Composable
+private fun LearningHubScreen(database: com.knowle.core.database.KnowleDatabase) {
+    var selectedTab by rememberSaveable { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = selectedTab) {
+            listOf("Уроки", "Тесты").forEachIndexed { index, title ->
+                Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
+            }
+        }
+        when (selectedTab) {
+            0 -> CourseScreen(database = database)
+            else -> AssessmentScreen(database = database)
+        }
+    }
+}
+
+@Composable
+private fun JourneyHubScreen() {
+    var selectedTab by rememberSaveable { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = selectedTab) {
+            listOf("План", "Прогресс").forEachIndexed { index, title ->
+                Tab(selected = selectedTab == index, onClick = { selectedTab = index }, text = { Text(title) })
+            }
+        }
+        when (selectedTab) {
+            0 -> InfoScreen("План обучения", "Персональное расписание занятий, повторений и экзаменов.", "Планировщик появится в следующих спринтах.")
+            else -> InfoScreen("Твой прогресс", "Прохождение, усвоение и актуальность знаний.", "Статистика будет расширяться по мере развития системы оценки.")
         }
     }
 }
