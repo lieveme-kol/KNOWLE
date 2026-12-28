@@ -33,9 +33,12 @@ class AssessmentEngineTest {
     }
 
     @Test
-    fun generatorCreatesChoiceAndExplainQuestionsFromLessonText() {
+    fun generatorCreatesClozeAndExplainQuestionsFromLessonText() {
         val questions = AssessmentEngine.generate(listOf(lesson()), 1, false)
-        assertTrue(questions.any { it.type == QuestionType.CHOICE })
+        val choice = questions.first { it.type == QuestionType.CHOICE }
+        assertTrue(choice.prompt.contains("_____"))
+        assertEquals(4, choice.options.distinct().size)
+        assertTrue(choice.expectedAnswer in choice.options)
         assertTrue(questions.any { it.type == QuestionType.EXPLAIN })
         assertTrue(questions.all { it.lessonId == "lesson-1" })
     }
@@ -71,10 +74,35 @@ class AssessmentEngineTest {
     }
 
     @Test
-    fun examUsesSeveralLessonsAndCapsQuestionCount() {
-        val questions = AssessmentEngine.generate(listOf(lesson(), lesson().copy(id = "lesson-2", position = 1)), 3, true)
+    fun explainGradingNormalizesCommonRussianWordEndings() {
+        val question = AssessmentEngine.generate(listOf(lesson()), 1, false).first { it.type == QuestionType.EXPLAIN }
+        val response = "Растения используют солнечную энергию для образования органических веществ. Хлорофилл поглощает свет."
+        assertTrue(AssessmentEngine.grade(question, response).points >= 70)
+    }
+
+    @Test
+    fun sectionAndCourseExamUseExamQuestionLimit() {
+        val limit = AssessmentEngine.questionLimit(2, true)
+        val questions = AssessmentEngine.generate(listOf(lesson()), 2, true)
+        assertTrue(questions.size <= limit)
+        assertTrue(limit > AssessmentEngine.questionLimit(2, false))
+    }
+
+    @Test
+    fun examDistributesQuestionsAcrossLessons() {
+        val second = lesson().copy(
+            id = "lesson-2", title = "Клеточное дыхание", position = 1,
+            content = """
+                Клеточное дыхание представляет собой процесс высвобождения энергии из органических веществ внутри живых клеток.
+                В митохондриях питательные соединения окисляются, а энергия сохраняется в форме молекул АТФ.
+                Кислород участвует в завершающих реакциях аэробного клеточного дыхания.
+            """.trimIndent()
+        )
+        val questions = AssessmentEngine.generate(listOf(lesson(), second), 3, true)
+        val counts = questions.groupingBy { it.lessonId }.eachCount()
         assertTrue(questions.size <= AssessmentEngine.questionLimit(3, true))
-        assertTrue(questions.map { it.lessonId }.distinct().size > 1)
+        assertTrue(counts.keys.containsAll(listOf("lesson-1", "lesson-2")))
+        assertTrue(kotlin.math.abs(counts.getValue("lesson-1") - counts.getValue("lesson-2")) <= 1)
     }
 
     @Test
