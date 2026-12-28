@@ -18,3 +18,7 @@
 - Plan and progress share one destination to reduce bottom navigation density.
 - Reader remains a focused full-screen destination with back navigation.
 - Settings remain accessible from the top app bar.
+
+
+## Release build
+- Android version: 0.5.1 (versionCode 121), incremented to support in-place upgrade from Sprint 05 Build 120.
